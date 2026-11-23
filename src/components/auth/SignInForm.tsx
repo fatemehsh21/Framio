@@ -26,7 +26,7 @@ function SignInForm() {
   const {
     control,
     handleSubmit,
-    formState: { errors, isSubmitting },
+    formState: { isSubmitting },
   } = useForm<SignInFormValues>({
     resolver: yupResolver(signInSchema),
 
@@ -45,7 +45,6 @@ function SignInForm() {
         email: values.email,
         password: values.password,
         rememberMe: values.rememberMe,
-        callbackURL: "/dashboard",
       });
 
       if (error) {

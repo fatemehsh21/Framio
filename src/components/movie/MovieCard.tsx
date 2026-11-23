@@ -2,8 +2,8 @@ import React from "react";
 import { Card, CardContent } from "../ui/card";
 import Image from "next/image";
 import { Badge } from "../ui/badge";
-import { Clock, Clock3 } from "lucide-react";
-import { Button } from "../ui/button";
+import { Clock } from "lucide-react";
+import { buttonVariants } from "../ui/button";
 import Link from "next/link";
 
 interface MovieCardProps {
@@ -69,8 +69,8 @@ function MovieCard({
           </div>
 
           {/* Details Button */}
-          <Link href={`/movie/${id}`}>
-            <Button size="sm">Details</Button>
+          <Link href={`/movie/${id}`} className={buttonVariants({ size: "sm" })}>
+            Details
           </Link>
         </div>
       </CardContent>

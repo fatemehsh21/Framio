@@ -1,6 +1,6 @@
 import { Film, User } from "lucide-react";
 import Link from "next/link";
-import { Button } from "./ui/button";
+import { buttonVariants } from "./ui/button";
 
 const Header = () => {
   return (
@@ -14,11 +14,12 @@ const Header = () => {
             Cineentry
           </span>
         </Link>
-        <Link href="/sign-in">
-          <Button variant="outline" size="lg">
-            <User className="w-4 h-4" />
-            Sign In
-          </Button>
+        <Link
+          href="/sign-in"
+          className={buttonVariants({ variant: "outline", size: "lg" })}
+        >
+          <User className="w-4 h-4" />
+          Sign In
         </Link>
       </div>
     </div>

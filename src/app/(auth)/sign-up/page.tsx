@@ -2,9 +2,7 @@ import SignUpForm from "@/components/auth/SignUpForm";
 import { Film } from "lucide-react";
 import React from "react";
 
-type Props = {};
-
-function SignUpPage({}: Props) {
+function SignUpPage() {
   return (
     <div className="p-8">
       <div className="max-w-md mx-auto">

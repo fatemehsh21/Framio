@@ -1,8 +1,6 @@
 import { Star } from "lucide-react";
 
-type Props = {};
-
-function Hero({}: Props) {
+function Hero() {
   return (
     <div className="w-full max-w-7xl mx-auto pt-9 pb-16">
       <div className="text-center space-y-8">

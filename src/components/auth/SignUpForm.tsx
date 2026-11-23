@@ -1,6 +1,5 @@
 "use client";
 
-import React, { useState } from "react";
 import { Field, FieldError, FieldGroup, FieldLabel } from "../ui/field";
 import { Input } from "../ui/input";
 import { useForm, Controller } from "react-hook-form";
@@ -14,14 +13,12 @@ import Link from "next/link";
 
 const SignUpForm = () => {
   const router = useRouter();
-  const [showPassword, setShowPassword] = useState(false);
-  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
 
   const {
     control,
     handleSubmit,
     clearErrors,
-    formState: { errors, isSubmitting },
+    formState: { isSubmitting },
   } = useForm<SignUpFormValues>({
     resolver: yupResolver(signUpSchema),
     mode: "onChange",
