@@ -21,7 +21,7 @@ WITH inserted_movies AS (
 INSERT INTO public.screenings (movie_id, starts_at, capacity)
 SELECT id,
     CURRENT_TIMESTAMP + INTERVAL '1 day' + 3 * INTERVAL '1 hour' * ROW_NUMBER() OVER (ORDER BY id),
-    40
+    80
 FROM inserted_movies;
 
 COMMIT;

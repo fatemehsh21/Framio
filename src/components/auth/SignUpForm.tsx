@@ -136,7 +136,7 @@ const SignUpForm = () => {
                 )}
               />
               <Controller
-                name="password"
+                name="confirmPassword"
                 control={control}
                 render={({ field, fieldState }) => (
                   <Field data-invalid={fieldState.invalid}>

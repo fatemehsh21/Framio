@@ -1,0 +1,259 @@
+import assert from "node:assert/strict";
+import { createHmac } from "node:crypto";
+import { createServer } from "node:http";
+import { after, before, test } from "node:test";
+import { getAuthTables } from "better-auth/db";
+import pg from "pg";
+
+const upcoming = new Date("2032-06-04T17:15:00Z");
+const screeningReads = new Set();
+const unavailable = new Error("private database error sentinel");
+const authSecret = "cineentry-http-test-secret-for-local-fixtures-only";
+const ticketReads = [];
+const availabilityReads = [];
+// Supply schema metadata for Better Auth's own runtime validation without a live database.
+const authColumns = Object.values(getAuthTables({})).flatMap(({ modelName, fields }) =>
+  ["id", ...Object.keys(fields)].map((column) => ({
+    schema: "public", table: modelName, column, dataType: "text",
+  })),
+);
+
+let app;
+let server;
+let origin;
+let waitForScreenings;
+
+before(async () => {
+  // Use a stub pool for all queries and a local-only URL if the stub is bypassed.
+  process.env.DATABASE_URL = "postgresql://test@127.0.0.1:1/test";
+  process.env.BETTER_AUTH_SECRET = authSecret;
+  process.env.BETTER_AUTH_URL = "http://localhost:3000";
+  process.env.NODE_ENV = "production";
+
+  pg.Pool.prototype.query = async (sql, [id]) => {
+    if (sql.includes("FROM public.bookings b")) {
+      assert.match(sql, /WHERE b\.user_id = \$1/);
+      ticketReads.push(id);
+      assert.ok(["alice", "bob", "empty-viewer"].includes(id));
+      const tickets = {
+        alice: [{ id: 71, title: "Alice Screening", startsAt: upcoming, seats: ["A1", "A2"], totalCents: 2400 }],
+        bob: [{ id: 82, title: "Bob Screening", startsAt: upcoming, seats: ["B1"], totalCents: null }],
+        "empty-viewer": [],
+      };
+      return { rows: tickets[id] };
+    }
+    if (sql.includes("FROM public.booking_seats")) {
+      availabilityReads.push(id);
+      return {
+        rows: id === 1 ? [{
+          movieId: "details", title: "The Last Tram Home", posterPath: null, startsAt: upcoming,
+          capacity: 80, unitPriceCents: 1200, expired: false, bookedSeats: ["A1", "H10"],
+        }] : [],
+      };
+    }
+    if (sql.includes("FROM public.movies")) {
+      if (id === "missing") return { rows: [] };
+      if (id === "movie-error") throw unavailable;
+      return {
+        rows: [{
+          id,
+          title: "The Last Tram Home",
+          category: "Drama",
+          durationMinutes: 94,
+          description: "One last stop before dawn.",
+          posterPath: id === "with-poster" ? "/images/movies/demo.webp" : null,
+        }],
+      };
+    }
+    assert.match(sql, /FROM public\.screenings/);
+    screeningReads.add(id);
+    if (id === "screenings-error") throw unavailable;
+    if (id === "empty") return { rows: [] };
+    if (id === "loading") await waitForScreenings;
+    return { rows: [
+      { id: 1, movieId: id, startsAt: upcoming, capacity: 40 },
+      { id: 2, movieId: id, startsAt: new Date("2032-06-05T19:00:00Z"), capacity: 40 },
+    ] };
+  };
+  pg.Pool.prototype.connect = async () => ({
+    async query(sql, [key] = []) {
+      if (sql.includes("pg_catalog.current_schemas")) return { rows: [{ schemas: ["public"] }] };
+      if (sql.includes("FROM pg_catalog.pg_attribute")) return { rows: authColumns };
+      const now = new Date();
+      if (sql.includes('from "session"')) {
+        const userId = key.replace(/^fixture-/, "");
+        assert.ok(["alice", "bob", "empty-viewer"].includes(userId));
+        return {
+          rows: [{
+            id: key, userId, token: key, createdAt: now, updatedAt: now,
+            expiresAt: new Date(now.getTime() + 7 * 24 * 60 * 60 * 1000),
+          }],
+        };
+      }
+      assert.match(sql, /from "user"/);
+      return { rows: [{ id: key, name: key, email: `${key}@example.test`, emailVerified: true, createdAt: now, updatedAt: now }] };
+    },
+    release() {},
+  });
+
+  const { default: next } = await import("next");
+  app = next({ dev: false });
+  await app.prepare();
+  server = createServer(app.getRequestHandler());
+  await new Promise((resolve, reject) => {
+    server.once("error", reject).listen(0, "127.0.0.1", resolve);
+  });
+  origin = "http://127.0.0.1:" + server.address().port;
+});
+
+after(async () => {
+  if (server?.listening) await new Promise((resolve) => server.close(resolve));
+  await app?.close();
+});
+
+function moviePage(id, headers) {
+  return fetch(origin + "/movie/" + id, { headers, signal: AbortSignal.timeout(8000) });
+}
+
+function sessionCookie(userId) {
+  const token = `fixture-${userId}`;
+  const signature = createHmac("sha256", authSecret).update(token).digest("base64");
+  return `better-auth.session_token=${encodeURIComponent(`${token}.${signature}`)}`;
+}
+
+function request(path, options) {
+  return fetch(origin + path, { signal: AbortSignal.timeout(8000), ...options });
+}
+
+function markup(html) {
+  return html.replace(/<script\b[^>]*>[\s\S]*?<\/script>|<!--[\s\S]*?-->/g, "");
+}
+
+test("movie details show stored metadata, poster fallback, and ordered US English UTC times", async () => {
+  const response = await moviePage("details", { "Accept-Language": "en;q=0.3, fr-FR;q=0.9" });
+  const html = markup(await response.text());
+  assert.equal(response.status, 200);
+  assert.match(html, />The Last Tram Home<\/h1>/);
+  assert.match(html, /One last stop before dawn\./);
+  assert.match(html, />Drama<\/span>/);
+  assert.match(html, /94 min/);
+  assert.match(html, /Poster unavailable/);
+  assert.match(html, /lang="en-US"/);
+  assert.match(html, /Friday, June 4, 2032/);
+  assert.match(html, /5:15 PM/);
+  assert.match(html, /All times in UTC/);
+  const times = [...html.matchAll(/<time\b[^>]*\bdatetime="([^"]+)"/gi)].map((match) => match[1]);
+  assert.deepEqual(times, [upcoming.toISOString(), "2032-06-05T19:00:00.000Z"]);
+  assert.deepEqual([...html.matchAll(/<a\b[^>]*href="(\/screening\/\d+\/book)"[^>]*>[\s\S]*?Select seats<\/a>/g)].map((match) => match[1]),
+    ["/screening/1/book", "/screening/2/book"]);
+});
+
+test("renders an available poster with accessible alt text", async () => {
+  const response = await moviePage("with-poster");
+  assert.match(await response.text(), /<img\b[^>]*alt="Poster for The Last Tram Home"/);
+});
+
+test("a movie with no screenings renders its details and an empty state", async () => {
+  const response = await moviePage("empty");
+  const html = await response.text();
+  assert.equal(response.status, 200);
+  assert.match(html, /The Last Tram Home/);
+  assert.match(html, /No upcoming screenings/);
+  assert.doesNotMatch(html, /Select seats/);
+});
+
+test("a missing movie returns an HTTP 404 and never reads screenings", async () => {
+  const response = await moviePage("missing");
+  assert.equal(response.status, 404);
+  // Next 15 can deliver the segment's fallback in the embedded RSC payload.
+  assert.ok((await response.text()).includes("Movie not found"));
+  assert.ok(!screeningReads.has("missing"));
+});
+
+test("database errors never expose internal details or masquerade as an empty catalog", async () => {
+  const movieError = await (await moviePage("movie-error")).text();
+  assert.match(movieError, /Movie details are temporarily unavailable/);
+  assert.doesNotMatch(movieError, /private database error sentinel/);
+  assert.doesNotMatch(markup(movieError), /Movie not found/);
+  const screeningError = await (await moviePage("screenings-error")).text();
+  assert.match(screeningError, /The Last Tram Home/);
+  assert.match(screeningError, /Screenings are temporarily unavailable/);
+  assert.doesNotMatch(screeningError, /private database error sentinel/);
+  assert.doesNotMatch(markup(screeningError), /No upcoming screenings/);
+});
+
+test("streams an accessible loading state while screenings are pending", async () => {
+  const { promise, resolve } = Promise.withResolvers();
+  waitForScreenings = promise;
+  try {
+    const response = await moviePage("loading", { "Accept-Encoding": "identity" });
+    assert.equal(response.status, 200);
+    resolve();
+    const html = await response.text();
+    assert.match(html, /role="status"[^>]*>[\s\S]*?Loading screenings/);
+    assert.match(html, /Select seats/);
+  } finally {
+    resolve();
+  }
+});
+
+test("the booking route renders live fixture availability and an accessible 80-seat map", async () => {
+  const response = await request("/screening/1/book");
+  assert.equal(response.status, 200);
+  const html = markup(await response.text());
+  assert.match(html, /Choose your seats/);
+  assert.match(html, /The Last Tram Home/);
+  assert.match(html, /Poster unavailable/);
+  assert.match(html, /5:15 PM.*UTC/);
+  assert.match(html, /78 available/);
+  assert.match(html, /\$12\.00/);
+  assert.match(html, /No seats selected/);
+  assert.match(html, /Sign in to book/);
+  const seats = [...html.matchAll(/<button\b[^>]*aria-label="Seat [^"]*"[^>]*>/g)].map(([tag]) => tag);
+  assert.equal(seats.length, 80);
+  assert.equal(seats.filter((tag) => /\sdisabled(?:=|\s|>)/.test(tag)).length, 2);
+  assert.ok(seats.some((tag) => /aria-label="Seat A1, booked"/.test(tag) && /disabled/.test(tag)));
+  assert.ok(seats.some((tag) => /aria-label="Seat H10, booked"/.test(tag) && /disabled/.test(tag)));
+  assert.ok(seats.some((tag) => /aria-label="Seat A2"/.test(tag) && /aria-pressed="false"/.test(tag)));
+});
+
+test("malformed screening IDs never hit the pool and missing screenings return 404", async () => {
+  const reads = availabilityReads.length;
+  assert.equal((await request("/screening/2147483648/book")).status, 404);
+  assert.equal(availabilityReads.length, reads);
+  assert.equal((await request("/screening/404/book")).status, 404);
+  assert.equal(availabilityReads.at(-1), 404);
+});
+
+test("My Tickets redirects a guest or invalid session without querying tickets", async () => {
+  const reads = ticketReads.length;
+  for (const cookie of ["", "better-auth.session_token=forged.invalid"]) {
+    const response = await request("/my-tickets?userId=alice", { redirect: "manual", headers: { cookie } });
+    assert.equal(response.status, 307);
+    assert.equal(response.headers.get("location"), "/sign-in?next=%2Fmy-tickets");
+  }
+  assert.equal(ticketReads.length, reads);
+});
+
+test("My Tickets uses the Better Auth viewer and ignores another requested user", async () => {
+  const alice = await request("/my-tickets?userId=bob", { headers: { cookie: sessionCookie("alice") } });
+  assert.equal(alice.status, 200);
+  const aliceHtml = markup(await alice.text());
+  assert.match(aliceHtml, /Alice Screening/);
+  assert.match(aliceHtml, /Booking #71/);
+  assert.match(aliceHtml, /A1, A2/);
+  assert.match(aliceHtml, /\$24\.00/);
+  assert.doesNotMatch(aliceHtml, /Bob Screening/);
+
+  const bob = await request("/my-tickets?userId=alice", { headers: { cookie: sessionCookie("bob") } });
+  assert.equal(bob.status, 200);
+  const bobHtml = markup(await bob.text());
+  assert.match(bobHtml, /Bob Screening/);
+  assert.match(bobHtml, /Unavailable/);
+  assert.doesNotMatch(bobHtml, /Alice Screening/);
+
+  const empty = await request("/my-tickets", { headers: { cookie: sessionCookie("empty-viewer") } });
+  assert.equal(empty.status, 200);
+  assert.match(markup(await empty.text()), /No tickets yet/);
+  assert.deepEqual(ticketReads.slice(-3), ["alice", "bob", "empty-viewer"]);
+});

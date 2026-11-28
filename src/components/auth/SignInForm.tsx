@@ -20,7 +20,7 @@ import { yupResolver } from "@hookform/resolvers/yup";
 import { authClient } from "@/lib/auth-client";
 import { toast } from "sonner";
 
-function SignInForm() {
+function SignInForm({ returnTo }: { returnTo: string }) {
   const router = useRouter();
   const [showPassword, setShowPassword] = useState(false);
   const {
@@ -52,7 +52,7 @@ function SignInForm() {
         return;
       }
 
-      router.replace("/");
+      router.replace(returnTo);
       router.refresh();
     } catch {
       toast.error("Something went wrong. Please try again.");

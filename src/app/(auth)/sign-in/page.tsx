@@ -3,7 +3,10 @@ import { Film } from 'lucide-react'
 import React from 'react'
 
 
-function SignInPage() {
+async function SignInPage({ searchParams }: { searchParams: Promise<{ next?: string | string[] }> }) {
+  const { next } = await searchParams;
+  const returnTo = typeof next === "string" &&
+    (next === "/my-tickets" || /^\/screening\/[1-9][0-9]{0,9}\/book$/.test(next)) ? next : "/";
   return (
    <div className="p-8">
       <div className="max-w-md mx-auto">
@@ -16,7 +19,7 @@ function SignInPage() {
             Sign in to your Cineentry account
           </p>
         </div>
-        <SignInForm />
+        <SignInForm returnTo={returnTo} />
       </div>
     </div>
   )
