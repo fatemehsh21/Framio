@@ -6,6 +6,9 @@ import { getAuthTables } from "better-auth/db";
 import pg from "pg";
 
 const upcoming = new Date("2032-06-04T17:15:00Z");
+const demoMovieId = "demo-last-tram";
+const demoScreenings = [];
+let demoInserts = 0;
 const screeningReads = new Set();
 const unavailable = new Error("private database error sentinel");
 const authSecret = "cineentry-http-test-secret-for-local-fixtures-only";
@@ -30,7 +33,21 @@ before(async () => {
   process.env.BETTER_AUTH_URL = "http://localhost:3000";
   process.env.NODE_ENV = "production";
 
-  pg.Pool.prototype.query = async (sql, [id]) => {
+  pg.Pool.prototype.query = async (sql, [id, second, third]) => {
+    if (sql.includes("LEFT JOIN public.screenings")) {
+      assert.ok(id.includes(demoMovieId));
+      const upcoming = demoScreenings.filter(({ startsAt }) => startsAt > new Date(second) && startsAt < new Date(third));
+      return { rows: upcoming.length ? upcoming : [{ movieId: demoMovieId, startsAt: null }] };
+    }
+    if (sql.startsWith("INSERT INTO public.screenings")) {
+      demoInserts++;
+      assert.deepEqual(id, Array(7).fill(demoMovieId));
+      assert.equal(third, 80);
+      demoScreenings.push(...second.map((startsAt, index) => ({
+        id: 100 + index, movieId: demoMovieId, startsAt: new Date(startsAt), capacity: third,
+      })));
+      return { rows: [] };
+    }
     if (sql.includes("FROM public.bookings b")) {
       assert.match(sql, /WHERE b\.user_id = \$1/);
       ticketReads.push(id);
@@ -67,6 +84,7 @@ before(async () => {
     }
     assert.match(sql, /FROM public\.screenings/);
     screeningReads.add(id);
+    if (id === demoMovieId) return { rows: demoScreenings };
     if (id === "screenings-error") throw unavailable;
     if (id === "empty") return { rows: [] };
     if (id === "loading") await waitForScreenings;
@@ -256,4 +274,21 @@ test("My Tickets uses the Better Auth viewer and ignores another requested user"
   assert.equal(empty.status, 200);
   assert.match(markup(await empty.text()), /No tickets yet/);
   assert.deepEqual(ticketReads.slice(-3), ["alice", "bob", "empty-viewer"]);
+});
+
+test("a seeded movie's page lists newly generated screening IDs and reuses them on reload", async ({ mock }) => {
+  // Use the fake clock after Next has loaded its UTC date formatter with the native Date.
+  mock.timers.enable({ apis: ["Date"], now: new Date("2032-06-03T17:30:00Z") });
+  const original = await moviePage(demoMovieId);
+  assert.equal(original.status, 200);
+  const html = markup(await original.text());
+  const showtimes = (page) => [...page.matchAll(/href="(\/screening\/\d+\/book)"/g)].map((match) => match[1]);
+  const links = Array.from({ length: 7 }, (_, index) => `/screening/${100 + index}/book`);
+  assert.deepEqual(showtimes(html), links);
+  assert.equal(demoInserts, 1);
+
+  const reload = await moviePage(demoMovieId);
+  assert.equal(reload.status, 200);
+  assert.deepEqual(showtimes(markup(await reload.text())), links);
+  assert.equal(demoInserts, 1);
 });

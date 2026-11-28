@@ -1,5 +1,6 @@
 import "server-only";
 import pool from "@/lib/db";
+import { ensureDemoScreenings, isDemoMovie } from "./demo-screenings.ts";
 
 export type Movie = {
   id: string;
@@ -36,12 +37,18 @@ export async function getMovie(id: string): Promise<Movie | null> {
 }
 
 export async function listScreenings(movieId: string): Promise<Screening[]> {
+  // Keep existing showtimes visible if refreshing the demo schedule fails.
+  const refreshFailed = isDemoMovie(movieId) && await ensureDemoScreenings(pool).then(
+    () => false,
+    () => true,
+  );
   const { rows } = await pool.query<Screening>(
     `SELECT id, movie_id AS "movieId", starts_at AS "startsAt", capacity
      FROM public.screenings
-     WHERE movie_id = $1 AND starts_at >= CURRENT_TIMESTAMP
+     WHERE movie_id = $1 AND starts_at > CURRENT_TIMESTAMP
      ORDER BY starts_at, id`,
     [movieId],
   );
+  if (refreshFailed && !rows.length) throw new Error("Demo screening schedule is unavailable");
   return rows;
 }
