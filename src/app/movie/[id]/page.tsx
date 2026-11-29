@@ -1,8 +1,7 @@
-import { ArrowLeft, CalendarDays, Clock, Ticket } from "lucide-react";
+import { ArrowLeft, CalendarDays, Ticket } from "lucide-react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
-import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { formatUtcDate } from "@/lib/date";
@@ -95,25 +94,19 @@ export default async function MoviePage({ params }: { params: Promise<{ id: stri
         </Card>
       ) : (
         <>
-          <section aria-labelledby="movie-title" className="relative isolate overflow-hidden rounded-2xl border border-border bg-gradient-hero shadow-elegant">
-            <div aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10 bg-[radial-gradient(ellipse_at_top_left,color-mix(in_srgb,var(--color-primary)_12%,transparent),transparent_65%)]" />
-            <div className="grid items-center gap-7 p-5 sm:grid-cols-[minmax(0,13rem)_minmax(0,1fr)] sm:gap-8 sm:p-8 lg:grid-cols-[16rem_minmax(0,1fr)] lg:gap-12 lg:p-10">
-              <MoviePoster key={movie.posterPath} path={movie.posterPath} title={movie.title} />
-              <div className="min-w-0">
-                <div className="mb-4 flex flex-wrap items-center gap-3">
-                  <Badge className="bg-gradient-primary text-primary-foreground">{movie.category}</Badge>
-                  <span className="inline-flex items-center gap-1.5 text-sm text-muted-foreground">
-                    <Clock aria-hidden="true" className="size-4" />
-                    {movie.durationMinutes} min
-                  </span>
-                </div>
-                <h1 id="movie-title" className="break-words text-4xl leading-tight font-bold tracking-tight text-foreground sm:text-5xl lg:text-6xl">
-                  {movie.title}
-                </h1>
-                <p className="mt-4 max-w-prose leading-relaxed break-words text-muted-foreground sm:text-lg">
-                  {movie.description}
-                </p>
+          <section aria-labelledby="movie-title" className="grid items-start gap-8 pt-2 md:grid-cols-[14rem_minmax(0,1fr)] md:gap-10 md:pt-4 lg:grid-cols-3">
+            <MoviePoster key={movie.posterPath} path={movie.posterPath} title={movie.title} />
+            <div className="min-w-0 md:pt-6 lg:col-span-2 lg:pt-10">
+              <h1 id="movie-title" className="text-4xl leading-tight font-bold tracking-tight text-foreground wrap-anywhere sm:text-5xl lg:text-6xl">
+                {movie.title}
+              </h1>
+              <div className="mt-4 flex flex-wrap items-baseline gap-x-4 gap-y-2 text-sm text-muted-foreground">
+                <span className="font-medium text-primary wrap-anywhere">{movie.category}</span>
+                <span>{movie.durationMinutes} min</span>
               </div>
+              <p className="mt-5 max-w-prose leading-relaxed text-muted-foreground wrap-anywhere sm:text-lg sm:leading-relaxed">
+                {movie.description}
+              </p>
             </div>
           </section>
 
