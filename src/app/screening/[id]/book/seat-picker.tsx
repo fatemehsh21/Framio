@@ -4,6 +4,7 @@ import { CheckCircle, Ticket, X } from "lucide-react";
 import Link from "next/link";
 import { useRef, useState } from "react";
 import { Button, buttonVariants } from "@/components/ui/button";
+import { RetryButton } from "@/components/ui/retry-button";
 import type { BookingResult } from "@/lib/bookings";
 import { bookingTotal, formatUsd, SEAT_NUMBERS, SEAT_ROWS, toggleSeat } from "@/lib/seats";
 import { cn } from "@/lib/utils";
@@ -17,8 +18,8 @@ const seatStyles = {
 
 const messages = {
   conflict: "Some seats are no longer available. The map has been updated. Choose your seats again.",
-  "sold-out": "This screening is sold out.",
-  expired: "This screening has already started.",
+  "sold-out": "No seats are available for this screening.",
+  expired: "This screening has already started. Booking is closed.",
   "not-found": "This screening is no longer available.",
   unauthenticated: "Sign in to confirm your booking.",
   invalid: "Select valid seats on the map and try again.",
@@ -27,11 +28,12 @@ const messages = {
 
 type SeatPickerProps = {
   screeningId: number;
+  showtimesHref: string;
   bookedSeats: string[];
   capacity: number;
   unitPriceCents: number;
   expired: boolean;
-  signedIn: boolean;
+  signedIn: boolean | null;
 };
 
 export default function SeatPicker(props: SeatPickerProps) {
@@ -43,24 +45,29 @@ export default function SeatPicker(props: SeatPickerProps) {
   if (result?.status === "success") result.seats.forEach((seat) => booked.add(seat));
 
   const expired = props.expired || result?.status === "expired";
-  const soldOut = booked.size >= props.capacity;
-  const locked = expired || soldOut || result?.status === "success" || result?.status === "not-found";
+  const soldOut = result?.status === "sold-out" || booked.size >= props.capacity;
+  const closedMessage = expired ? messages.expired
+    : result?.status === "not-found" ? messages["not-found"]
+    : soldOut ? messages["sold-out"] : undefined;
+  const needsReview = result?.status === "error";
+  const locked = Boolean(closedMessage) || needsReview || result?.status === "success";
   const signInHref = `/sign-in?next=${encodeURIComponent(`/screening/${props.screeningId}/book`)}`;
 
   async function submit() {
-    if (submitting.current || locked || !selected.length) return;
+    if (submitting.current || locked || !props.signedIn || result?.status === "unauthenticated" || !selected.length) return;
     submitting.current = true;
     setPending(true);
+    let response: BookingResult;
     try {
-      const response = await bookSeats(props.screeningId, selected);
-      setResult(response);
-      if (response.status === "conflict" || response.status === "sold-out" || response.status === "success") setSelected([]);
+      response = await bookSeats(props.screeningId, selected);
     } catch {
-      setResult({ status: "error" });
-    } finally {
-      submitting.current = false;
-      setPending(false);
+      response = { status: "error" };
     }
+
+    setResult(response);
+    if (response.status === "conflict" || response.status === "sold-out" || response.status === "success") setSelected([]);
+    submitting.current = response.status === "success" || response.status === "error";
+    setPending(false);
   }
 
   return (
@@ -68,7 +75,9 @@ export default function SeatPicker(props: SeatPickerProps) {
       <section aria-labelledby="seat-map-title" className="min-w-0 rounded-2xl border border-border bg-gradient-card px-2 py-5 shadow-card sm:px-6 sm:py-6">
         <div className="flex flex-wrap items-baseline justify-between gap-2 px-2">
           <h2 id="seat-map-title" className="text-xl font-semibold">Seat map</h2>
-          <span className="text-sm text-muted-foreground">{expired ? "Screening started" : `${props.capacity - booked.size} available`}</span>
+          <span className="text-sm text-muted-foreground">
+            {expired ? "Screening started" : result?.status === "not-found" ? "Screening unavailable" : `${Math.max(0, props.capacity - booked.size)} available`}
+          </span>
         </div>
         <div className="mx-auto mt-7 max-w-[34rem]">
           <div className="mx-6 rounded-t-[50%] border-t-2 border-primary bg-linear-to-b from-primary/16 to-transparent pt-3 text-center text-xs font-semibold tracking-widest text-primary">
@@ -117,23 +126,38 @@ export default function SeatPicker(props: SeatPickerProps) {
         </ul>
       </section>
 
-      <section aria-labelledby="summary-title" className="rounded-2xl border border-border bg-gradient-card p-5 shadow-card sm:p-6">
+      <section aria-labelledby="summary-title" className="rounded-2xl border border-border bg-card p-5 sm:p-6">
         <h2 id="summary-title" className="flex items-center gap-2 text-xl font-semibold">
           <Ticket aria-hidden="true" className="size-5 text-primary" /> Booking summary
         </h2>
+        <p role="status" className="sr-only">
+          {pending ? "Booking seats…" : result?.status === "success" ? "Booking confirmed." : closedMessage}
+        </p>
         {result?.status === "success" ? (
           <>
-            <div role="status" className="mt-5 rounded-xl border border-primary/30 bg-primary/10 p-4">
-              <p className="flex items-center gap-2 font-semibold text-primary"><CheckCircle aria-hidden="true" className="size-5" /> Booking confirmed</p>
-              <p className="mt-3 text-sm">Seats {result.seats.join(", ")}</p>
-              <p className="mt-1 text-sm">Booking #{result.bookingId}</p>
-              <p className="mt-3 text-xl font-bold">{formatUsd(result.totalCents)}</p>
-            </div>
+            <p className="mt-5 flex items-center gap-2 font-semibold text-primary"><CheckCircle aria-hidden="true" className="size-5" /> Booking confirmed</p>
+            <dl className="mt-4 space-y-2 text-sm">
+              <div><dt className="text-muted-foreground">Booked seats</dt><dd className="font-medium">{result.seats.join(", ")}</dd></div>
+              <div><dt className="text-muted-foreground">Booking reference</dt><dd className="font-medium">#{result.bookingId}</dd></div>
+              <div className="flex items-baseline justify-between gap-3 border-t border-border pt-3 font-semibold">
+                <dt>Total</dt><dd className="text-xl">{formatUsd(result.totalCents)}</dd>
+              </div>
+            </dl>
             <Link href="/my-tickets" prefetch={false} className={buttonVariants({ className: "mt-5 min-h-11 w-full" })}>View My Tickets</Link>
+          </>
+        ) : closedMessage ? (
+          <>
+            <p className="mt-5 text-sm text-muted-foreground">{closedMessage}</p>
+            <Link href={props.showtimesHref} prefetch={false} className={buttonVariants({ variant: "outline", className: "mt-4 min-h-11 w-full" })}>Find another showtime</Link>
+          </>
+        ) : needsReview ? (
+          <>
+            <p role="alert" className="mt-5 text-sm text-destructive">{messages.error}</p>
+            <Link href="/my-tickets" prefetch={false} className={buttonVariants({ variant: "outline", className: "mt-4 min-h-11 w-full" })}>Check My Tickets</Link>
           </>
         ) : (
           <>
-            <div className="mt-5 min-h-16" aria-live="polite">
+            <div className="mt-5 min-h-16" aria-live="polite" aria-atomic="true">
               <p className="text-sm font-medium">Selected seats</p>
               {selected.length ? (
                 <ul className="mt-2 flex flex-wrap gap-2">
@@ -149,12 +173,16 @@ export default function SeatPicker(props: SeatPickerProps) {
                 <dt>Total</dt><dd className="text-xl text-primary">{formatUsd(bookingTotal(props.unitPriceCents, selected.length))}</dd>
               </div>
             </dl>
-            {result && <p role="alert" className="mb-4 text-sm text-primary">{messages[result.status]}</p>}
-            {!result && (expired || soldOut) && <p role="status" className="mb-4 text-sm text-primary">{expired ? messages.expired : messages["sold-out"]}</p>}
-            {!locked && (!props.signedIn || result?.status === "unauthenticated") ? (
-              <Link href={signInHref} prefetch={false} className={buttonVariants({ className: "min-h-11 w-full bg-gradient-primary" })}>Sign in to book</Link>
+            {!pending && result && <p role="alert" className="mb-4 text-sm text-destructive">{messages[result.status]}</p>}
+            {props.signedIn === null ? (
+              <>
+                <p className="mb-3 text-sm text-muted-foreground">We couldn’t verify your account. Try again to continue booking.</p>
+                <RetryButton />
+              </>
+            ) : !props.signedIn || result?.status === "unauthenticated" ? (
+              <Link href={signInHref} prefetch={false} className={buttonVariants({ className: "min-h-11 w-full" })}>Sign in to book</Link>
             ) : (
-              <Button type="button" onClick={submit} disabled={locked || pending || !selected.length} className="min-h-11 w-full bg-gradient-primary">
+              <Button type="button" onClick={submit} disabled={pending || !selected.length} className="min-h-11 w-full">
                 {pending ? "Booking seats…" : selected.length ? `Book ${selected.length} ${selected.length === 1 ? "seat" : "seats"}` : "Book seats"}
               </Button>
             )}

@@ -3,7 +3,8 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import MoviePoster from "@/app/movie/[id]/movie-poster";
 import { buttonVariants } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
+import { RetryButton } from "@/components/ui/retry-button";
+import { StatePanel } from "@/components/ui/state-panel";
 import { getBookingScreening } from "@/lib/bookings";
 import { formatUtcDate } from "@/lib/date";
 import pool from "@/lib/db";
@@ -20,11 +21,12 @@ export default async function BookingPage({ params }: { params: Promise<{ id: st
 
   const screening = await getBookingScreening(pool, screeningId).catch(() => undefined);
   if (screening === null) notFound();
-  const viewerId = screening ? await getViewerId().catch(() => undefined) : undefined;
+  const viewerId = screening ? await getViewerId().catch(() => null) : undefined;
+  const showtimesHref = screening ? `/movie/${encodeURIComponent(screening.movieId)}` : "/";
 
   return (
     <main className="mx-auto max-w-6xl px-3 py-6 sm:px-6 sm:py-10">
-      <Link href={screening ? `/movie/${encodeURIComponent(screening.movieId)}` : "/"} className={buttonVariants({ variant: "ghost", className: "mb-5 min-h-11 text-muted-foreground" })}>
+      <Link href={showtimesHref} className={buttonVariants({ variant: "ghost", className: "mb-5 min-h-11 text-muted-foreground" })}>
         <ArrowLeft aria-hidden="true" />
         {screening ? "Back to showtimes" : "Back to movies"}
       </Link>
@@ -46,20 +48,21 @@ export default async function BookingPage({ params }: { params: Promise<{ id: st
           <SeatPicker
             key={screeningId}
             screeningId={screeningId}
+            showtimesHref={showtimesHref}
             bookedSeats={screening.bookedSeats}
             capacity={screening.capacity}
             unitPriceCents={screening.unitPriceCents}
             expired={screening.expired}
-            signedIn={Boolean(viewerId)}
+            signedIn={viewerId === null ? null : Boolean(viewerId)}
           />
         </>
       ) : (
-        <Card className="border border-border bg-gradient-card py-12 text-center">
-          <CardContent>
-            <h1 className="text-2xl font-semibold">Seat availability is temporarily unavailable</h1>
-            <p className="mt-2 text-muted-foreground">Try again in a moment.</p>
-          </CardContent>
-        </Card>
+        <StatePanel
+          heading="h1"
+          title="Seat availability is temporarily unavailable"
+          description="We couldn’t load the seat map. Try again in a moment."
+          action={<RetryButton />}
+        />
       )}
     </main>
   );

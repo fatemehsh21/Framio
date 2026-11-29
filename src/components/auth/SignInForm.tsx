@@ -1,5 +1,5 @@
 "use client";
-import React, { useState } from "react";
+import React, { useRef, useState } from "react";
 import {
   Card,
   CardContent,
@@ -9,24 +9,24 @@ import {
 } from "../ui/card";
 import { Field, FieldError, FieldGroup, FieldLabel } from "../ui/field";
 import { Controller, useForm } from "react-hook-form";
-import { Eye, EyeOff, LoaderCircle, LockKeyhole, Mail } from "lucide-react";
+import { Eye, EyeOff, LockKeyhole, Mail } from "lucide-react";
 import { Input } from "../ui/input";
 import { Checkbox } from "../ui/checkbox";
 import Link from "next/link";
 import { Button } from "../ui/button";
-import { useRouter } from "next/navigation";
 import { SignInFormValues, signInSchema } from "@/lib/validations/auth.schema";
 import { yupResolver } from "@hookform/resolvers/yup";
 import { authClient } from "@/lib/auth-client";
-import { toast } from "sonner";
 
 function SignInForm({ returnTo }: { returnTo: string }) {
-  const router = useRouter();
   const [showPassword, setShowPassword] = useState(false);
+  const [pending, setPending] = useState(false);
+  const submitting = useRef(false);
   const {
     control,
     handleSubmit,
-    formState: { isSubmitting },
+    setError,
+    formState: { errors, isSubmitting },
   } = useForm<SignInFormValues>({
     resolver: yupResolver(signInSchema),
 
@@ -38,8 +38,14 @@ function SignInForm({ returnTo }: { returnTo: string }) {
 
     mode: "onChange",
   });
+  const busy = isSubmitting || pending;
 
   const onSubmit = async (values: SignInFormValues) => {
+    if (submitting.current) return;
+    submitting.current = true;
+    setPending(true);
+    let message = "We couldn’t sign you in. Please try again.";
+
     try {
       const { error } = await authClient.signIn.email({
         email: values.email,
@@ -47,16 +53,23 @@ function SignInForm({ returnTo }: { returnTo: string }) {
         rememberMe: values.rememberMe,
       });
 
-      if (error) {
-        toast.error(error.message || "Unable to sign in. Please try again.");
+      if (!error) {
+        window.location.replace(returnTo);
         return;
       }
 
-      router.replace(returnTo);
-      router.refresh();
+      if (error.code === "INVALID_EMAIL_OR_PASSWORD") {
+        message = "The email or password is incorrect. Check your details and try again.";
+      } else if (error.status === 429) {
+        message = "Too many sign-in attempts. Wait a moment before trying again.";
+      }
     } catch {
-      toast.error("Something went wrong. Please try again.");
+      // Use the same safe fallback for network and unexpected failures.
     }
+
+    setError("root.server", { message });
+    submitting.current = false;
+    setPending(false);
   };
 
   return (
@@ -102,13 +115,14 @@ function SignInForm({ returnTo }: { returnTo: string }) {
                       autoComplete="email"
                       dir="ltr"
                       aria-invalid={fieldState.invalid}
-                      disabled={isSubmitting}
+                      aria-describedby={fieldState.invalid ? "email-error" : undefined}
+                      disabled={busy}
                       className="h-10 border-[#30343E] bg-[#191D24] pl-10 text-sm text-white placeholder:text-slate-400 focus-visible:border-[#FFC52F] focus-visible:ring-[#FFC52F]/20"
                     />
                   </div>
 
                   {fieldState.invalid && (
-                    <FieldError>{fieldState.error?.message}</FieldError>
+                    <FieldError id="email-error">{fieldState.error?.message}</FieldError>
                   )}
                 </Field>
               )}
@@ -141,25 +155,26 @@ function SignInForm({ returnTo }: { returnTo: string }) {
                       autoComplete="current-password"
                       dir="ltr"
                       aria-invalid={fieldState.invalid}
-                      disabled={isSubmitting}
+                      aria-describedby={fieldState.invalid ? "password-error" : undefined}
+                      disabled={busy}
                       className="h-10 border-[#30343E] bg-[#191D24] pr-10 pl-10 text-sm text-white placeholder:text-slate-400 focus-visible:border-[#FFC52F] focus-visible:ring-[#FFC52F]/20"
                     />
 
                     <button
                       type="button"
                       onClick={() => setShowPassword((previous) => !previous)}
-                      disabled={isSubmitting}
+                      disabled={busy}
                       aria-label={
                         showPassword ? "Hide password" : "Show password"
                       }
-                      className="absolute top-1/2 right-3 -translate-y-1/2 text-slate-400 transition-colors hover:text-white disabled:opacity-50"
+                      className="absolute top-1/2 right-3 -translate-y-1/2 rounded-sm text-slate-400 transition-colors hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:opacity-50"
                     >
                       {showPassword ? <EyeOff size={17} /> : <Eye size={17} />}
                     </button>
                   </div>
 
                   {fieldState.invalid && (
-                    <FieldError>{fieldState.error?.message}</FieldError>
+                    <FieldError id="password-error">{fieldState.error?.message}</FieldError>
                   )}
                 </Field>
               )}
@@ -177,7 +192,7 @@ function SignInForm({ returnTo }: { returnTo: string }) {
                     id="rememberMe"
                     checked={field.value}
                     onCheckedChange={field.onChange}
-                    disabled={isSubmitting}
+                    disabled={busy}
                   />
 
                   <label
@@ -198,21 +213,19 @@ function SignInForm({ returnTo }: { returnTo: string }) {
             </Link>
           </div>
 
-          {/* Submit Button */}
+          {errors.root?.server?.message && (
+            <FieldError className="rounded-lg border border-destructive/35 bg-destructive/10 p-3">
+              {errors.root.server.message}
+            </FieldError>
+          )}
+          <span role="status" className="sr-only">{busy ? "Signing in…" : ""}</span>
           <Button
             type="submit"
-            disabled={isSubmitting}
-            className="w-full"
+            disabled={busy}
+            className="min-h-11 w-full"
             size="lg"
           >
-            {isSubmitting ? (
-              <>
-                <LoaderCircle className="size-5 animate-spin" />
-                Signing In...
-              </>
-            ) : (
-              "Sign In"
-            )}
+            {busy ? "Signing in…" : "Sign In"}
           </Button>
         </form>
 

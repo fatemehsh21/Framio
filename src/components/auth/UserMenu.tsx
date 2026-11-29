@@ -69,6 +69,7 @@ export default function UserMenu({ name, email }: { name?: string | null; email?
           </Menu.Popup>
         </Menu.Positioner>
       </Menu.Portal>
+      <span role="status" className="sr-only">{pending ? "Signing out…" : ""}</span>
     </Menu.Root>
   );
 }

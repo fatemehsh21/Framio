@@ -4,6 +4,8 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { buttonVariants } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
+import { RetryButton } from "@/components/ui/retry-button";
+import { StatePanel } from "@/components/ui/state-panel";
 import { formatUtcDate } from "@/lib/date";
 import { getMovie, listScreenings } from "@/lib/movies";
 import MoviePoster from "./movie-poster";
@@ -86,12 +88,12 @@ export default async function MoviePage({ params }: { params: Promise<{ id: stri
       </Link>
 
       {movie === undefined ? (
-        <Card className="border border-border bg-gradient-card py-12 text-center">
-          <CardContent>
-            <h1 className="text-2xl font-semibold">Movie details are temporarily unavailable</h1>
-            <p className="mt-3 text-muted-foreground">Try again in a moment.</p>
-          </CardContent>
-        </Card>
+        <StatePanel
+          heading="h1"
+          title="Movie details are temporarily unavailable"
+          description="We couldn’t load this movie. Try again in a moment."
+          action={<RetryButton />}
+        />
       ) : (
         <>
           <section aria-labelledby="movie-title" className="grid items-start gap-8 pt-2 md:grid-cols-[14rem_minmax(0,1fr)] md:gap-10 md:pt-4 lg:grid-cols-3">

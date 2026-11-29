@@ -27,7 +27,7 @@ const Header = async () => {
               <User aria-hidden="true" className="hidden sm:block" />
               Sign In
             </Link>
-          ) : null}
+          ) : <span role="status" className="text-right text-xs text-muted-foreground sm:text-sm">Account unavailable</span>}
         </nav>
       </div>
     </div>

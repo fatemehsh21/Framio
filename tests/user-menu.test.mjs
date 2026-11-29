@@ -77,7 +77,10 @@ test("sign-out prevents duplicate submissions and reloads home after success onl
   const request = click();
   await click();
   assert.equal(signOut.mock.callCount(), 1);
-  assert.equal(getMenuItems(render())[2].props.disabled, true);
+  const pending = render();
+  assert.equal(getMenuItems(pending)[2].props.disabled, true);
+  const announcement = pending.props.children.find(({ props }) => props.role === "status");
+  assert.equal(announcement?.props.children, "Signing out…");
   assert.equal(navigate.mock.callCount(), 0);
 
   result.resolve({ data: { success: true }, error: null });

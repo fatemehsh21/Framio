@@ -5,6 +5,7 @@ import { Badge } from "../ui/badge";
 import { Clock } from "lucide-react";
 import { buttonVariants } from "../ui/button";
 import Link from "next/link";
+import MovieDetailsLabel from "./MovieDetailsLabel";
 
 interface MovieCardProps {
   id: string;
@@ -70,7 +71,7 @@ function MovieCard({
 
           {/* Details Button */}
           <Link href={`/movie/${id}`} className={buttonVariants({ size: "sm" })}>
-            Details
+            <MovieDetailsLabel />
           </Link>
         </div>
       </CardContent>

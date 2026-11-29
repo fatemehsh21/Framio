@@ -3,22 +3,22 @@
 import { Field, FieldError, FieldGroup, FieldLabel } from "../ui/field";
 import { Input } from "../ui/input";
 import { useForm, Controller } from "react-hook-form";
-import { useRouter } from "next/navigation";
+import { useRef, useState } from "react";
 import { SignUpFormValues, signUpSchema } from "@/lib/validations/auth.schema";
 import { authClient } from "@/lib/auth-client";
 import { yupResolver } from "@hookform/resolvers/yup";
 import { Button } from "../ui/button";
-import { toast } from "sonner";
 import Link from "next/link";
 
 const SignUpForm = () => {
-  const router = useRouter();
+  const [pending, setPending] = useState(false);
+  const submitting = useRef(false);
 
   const {
     control,
     handleSubmit,
-    clearErrors,
-    formState: { isSubmitting },
+    setError,
+    formState: { errors, isSubmitting },
   } = useForm<SignUpFormValues>({
     resolver: yupResolver(signUpSchema),
     mode: "onChange",
@@ -29,9 +29,13 @@ const SignUpForm = () => {
       confirmPassword: "",
     },
   });
+  const busy = isSubmitting || pending;
 
   const onSubmit = async (values: SignUpFormValues) => {
-    clearErrors("root");
+    if (submitting.current) return;
+    submitting.current = true;
+    setPending(true);
+    let message = "We couldn’t create your account. Please try again.";
 
     try {
       const { error } = await authClient.signUp.email({
@@ -41,34 +45,39 @@ const SignUpForm = () => {
         callbackURL: "/",
       });
 
-      if (error) {
-        toast.error(error.message || "Could not sign up.");
+      if (!error) {
+        window.location.replace("/");
         return;
       }
 
-      toast.success("Account created successfully.");
-      setTimeout(() => {
-        router.replace("/");
-        router.refresh();
-      }, 300);
+      if (error.code === "USER_ALREADY_EXISTS_USE_ANOTHER_EMAIL") {
+        message = "If you already have an account, sign in. You can also try another email address.";
+      } else if (error.status === 429) {
+        message = "Too many sign-up attempts. Wait a moment before trying again.";
+      }
     } catch {
-      toast.error("Something went wrong.");
+      // Use the same safe fallback for network and unexpected failures.
     }
+
+    setError("root.server", { message });
+    submitting.current = false;
+    setPending(false);
   };
 
   return (
-    <div className="rounded-xl bg-gradient-card border-border text-card-foreground shadow-elegant p-6">
+    <div className="rounded-xl border border-border bg-card p-6 text-card-foreground">
       <div className="flex flex-col gap-6">
         <div>
           <div className="font-semibold">Create Account</div>
           <div className="text-sm text-muted-foreground">
-            Fill in your details to create your CineMax account
+            Fill in your details to create your CineEntry account
           </div>
         </div>
         <div>
           <form
             id="form-rhf-demo"
             onSubmit={handleSubmit(onSubmit)}
+            noValidate
             className="mb-8"
           >
             <FieldGroup>
@@ -84,11 +93,13 @@ const SignUpForm = () => {
                       {...field}
                       id="form-rhf-demo-name"
                       aria-invalid={fieldState.invalid}
+                      aria-describedby={fieldState.invalid ? "sign-up-name-error" : undefined}
+                      disabled={busy}
                       placeholder="Enter your full name"
-                      autoComplete="off"
+                      autoComplete="name"
                     />
                     {fieldState.invalid && (
-                      <FieldError errors={[fieldState.error]} />
+                      <FieldError id="sign-up-name-error" errors={[fieldState.error]} />
                     )}
                   </Field>
                 )}
@@ -103,12 +114,14 @@ const SignUpForm = () => {
                       {...field}
                       id="form-rhf-demo-email"
                       aria-invalid={fieldState.invalid}
+                      aria-describedby={fieldState.invalid ? "sign-up-email-error" : undefined}
+                      disabled={busy}
                       placeholder="Enter your email"
-                      autoComplete="off"
+                      autoComplete="email"
                       type="email"
                     />
                     {fieldState.invalid && (
-                      <FieldError errors={[fieldState.error]} />
+                      <FieldError id="sign-up-email-error" errors={[fieldState.error]} />
                     )}
                   </Field>
                 )}
@@ -125,12 +138,14 @@ const SignUpForm = () => {
                       {...field}
                       id="form-rhf-demo-password"
                       aria-invalid={fieldState.invalid}
+                      aria-describedby={fieldState.invalid ? "sign-up-password-error" : undefined}
+                      disabled={busy}
                       placeholder="Enter your password"
                       type="password"
-                      autoComplete="off"
+                      autoComplete="new-password"
                     />
                     {fieldState.invalid && (
-                      <FieldError errors={[fieldState.error]} />
+                      <FieldError id="sign-up-password-error" errors={[fieldState.error]} />
                     )}
                   </Field>
                 )}
@@ -147,18 +162,26 @@ const SignUpForm = () => {
                       {...field}
                       id="form-rhf-demo-confirm-password"
                       aria-invalid={fieldState.invalid}
+                      aria-describedby={fieldState.invalid ? "sign-up-confirm-error" : undefined}
+                      disabled={busy}
                       placeholder="Confirm your password"
                       type="password"
-                      autoComplete="off"
+                      autoComplete="new-password"
                     />
                     {fieldState.invalid && (
-                      <FieldError errors={[fieldState.error]} />
+                      <FieldError id="sign-up-confirm-error" errors={[fieldState.error]} />
                     )}
                   </Field>
                 )}
               />
-              <Button size="lg" type="submit" className="w-full" disabled={isSubmitting}>
-                {isSubmitting ? "Loading..." : "Sign Up"}
+              {errors.root?.server?.message && (
+                <FieldError className="rounded-lg border border-destructive/35 bg-destructive/10 p-3">
+                  {errors.root.server.message}
+                </FieldError>
+              )}
+              <span role="status" className="sr-only">{busy ? "Creating account…" : ""}</span>
+              <Button size="lg" type="submit" className="min-h-11 w-full" disabled={busy}>
+                {busy ? "Creating account…" : "Sign Up"}
               </Button>
             </FieldGroup>
           </form>

@@ -4,6 +4,7 @@ import { createServer } from "node:http";
 import { after, before, test } from "node:test";
 import { getAuthTables } from "better-auth/db";
 import pg from "pg";
+import { SEAT_NUMBERS, SEAT_ROWS } from "../src/lib/seats.ts";
 
 const upcoming = new Date("2032-06-04T17:15:00Z");
 const demoMovieId = "demo-last-tram";
@@ -27,6 +28,8 @@ let app;
 let server;
 let origin;
 let waitForScreenings;
+let waitForTickets;
+let loadCatalog = async () => ({ rows: [] });
 
 before(async () => {
   // Use a stub pool for all queries and a local-only URL if the stub is bypassed.
@@ -53,6 +56,8 @@ before(async () => {
     if (sql.includes("FROM public.bookings b")) {
       assert.match(sql, /WHERE b\.user_id = \$1/);
       ticketReads.push(id);
+      if (id === "tickets-error") throw unavailable;
+      if (id === "bob") await waitForTickets;
       assert.ok(["alice", "bob", "empty-viewer"].includes(id));
       const tickets = {
         alice: [{ id: 71, title: "Alice Screening", startsAt: upcoming, seats: ["A1", "A2"], totalCents: 2400 }],
@@ -63,15 +68,17 @@ before(async () => {
     }
     if (sql.includes("FROM public.booking_seats")) {
       availabilityReads.push(id);
+      if (id === 4) throw unavailable;
       return {
-        rows: id === 1 ? [{
+        rows: [1, 2, 3].includes(id) ? [{
           movieId: "details", title: "The Last Tram Home", posterPath: null, startsAt: upcoming,
-          capacity: 80, unitPriceCents: 1200, expired: false, bookedSeats: ["A1", "H10"],
+          capacity: 80, unitPriceCents: 1200, expired: id === 3,
+          bookedSeats: id === 2 ? SEAT_ROWS.flatMap((row) => SEAT_NUMBERS.map((number) => row + number)) : ["A1", "H10"],
         }] : [],
       };
     }
     if (sql.includes("FROM public.movies")) {
-      if (sql.includes("ORDER BY title, id")) return { rows: [] };
+      if (sql.includes("ORDER BY title, id")) return loadCatalog();
       if (id === "missing") return { rows: [] };
       if (id === "movie-error") throw unavailable;
       return {
@@ -110,7 +117,8 @@ before(async () => {
         sessionReads.push(key);
         if (revokedTokens.has(key)) return { rows: [] };
         const userId = key.replace(/^fixture-/, "");
-        assert.ok(["alice", "bob", "empty-viewer", "logout-viewer"].includes(userId));
+        if (userId === "session-error") throw unavailable;
+        assert.ok(["alice", "bob", "empty-viewer", "logout-viewer", "tickets-error"].includes(userId));
         return {
           rows: [{
             id: key, userId, token: key, createdAt: now, updatedAt: now,
@@ -164,6 +172,38 @@ function navigation(html) {
   return match[0];
 }
 
+test("catalog streams a loading status, distinguishes an empty catalog from an error, and can recover", async () => {
+  const gate = Promise.withResolvers();
+  loadCatalog = () => gate.promise;
+  try {
+    const loading = await request("/", { headers: { "Accept-Encoding": "identity" } });
+    gate.resolve({ rows: [] });
+    const empty = markup(await loading.text());
+    assert.equal(loading.status, 200);
+    assert.match(empty, /role="status"[^>]*>\s*<p[^>]*>Loading movies/);
+    assert.match(empty, /No movies are listed yet/);
+    assert.doesNotMatch(empty, /temporarily unavailable/);
+
+    loadCatalog = async () => { throw unavailable; };
+    const failed = markup(await (await request("/")).text());
+    assert.match(failed, /The movie catalog is temporarily unavailable/);
+    assert.match(failed, /<button\b[^>]*>Try again<\/button>/);
+    assert.doesNotMatch(failed, /private database error sentinel|No movies are listed yet/);
+
+    loadCatalog = async () => ({ rows: [{
+      id: "movie-after-retry", title: "A New Showtime", category: "Drama", durationMinutes: 90,
+      description: "A catalog fixture.", posterPath: null,
+    }] });
+    const recovered = markup(await (await request("/")).text());
+    assert.match(recovered, /A New Showtime/);
+    assert.match(recovered, /href="\/movie\/movie-after-retry"/);
+    assert.doesNotMatch(recovered, /temporarily unavailable|No movies are listed yet/);
+  } finally {
+    gate.resolve({ rows: [] });
+    loadCatalog = async () => ({ rows: [] });
+  }
+});
+
 test("header renders the guest control or the avatar from the verified session", async () => {
   const guest = navigation(await (await moviePage("details")).text());
   assert.match(guest, /href="\/sign-in"[^>]*>[\s\S]*?Sign In/);
@@ -183,6 +223,23 @@ test("header renders the guest control or the avatar from the verified session",
 
   const signUp = await request("/sign-up", { headers: { cookie: sessionCookie("alice") } });
   assert.match(navigation(await signUp.text()), /Open user menu/);
+});
+
+test("session lookup failures keep account controls distinct from guest controls", async () => {
+  const headers = { cookie: sessionCookie("session-error") };
+  const response = await request("/my-tickets", { redirect: "manual", headers });
+  assert.equal(response.status, 200);
+  const html = await response.text();
+  const nav = navigation(html);
+  assert.match(nav, /role="status"[^>]*>Account unavailable/);
+  assert.doesNotMatch(nav, /Sign In|Open user menu/);
+  assert.match(markup(html), /Your account is temporarily unavailable/);
+  assert.doesNotMatch(html, /private database error sentinel/);
+  assert.ok(!ticketReads.includes("session-error"));
+
+  const booking = markup(await (await request("/screening/1/book", { headers })).text());
+  assert.match(booking, /verify your account/);
+  assert.doesNotMatch(booking, /Sign in to book|private database error sentinel/);
 });
 
 test("Better Auth logout rejects an untrusted request and a successful request clears and revokes the session", async () => {
@@ -252,6 +309,7 @@ test("a missing movie returns an HTTP 404 and never reads screenings", async () 
 test("database errors never expose internal details or masquerade as an empty catalog", async () => {
   const movieError = await (await moviePage("movie-error")).text();
   assert.match(movieError, /Movie details are temporarily unavailable/);
+  assert.match(markup(movieError), /<button\b[^>]*>Try again<\/button>/);
   assert.doesNotMatch(movieError, /private database error sentinel/);
   assert.doesNotMatch(markup(movieError), /Movie not found/);
   const screeningError = await (await moviePage("screenings-error")).text();
@@ -300,8 +358,55 @@ test("malformed screening IDs never hit the pool and missing screenings return 4
   const reads = availabilityReads.length;
   assert.equal((await request("/screening/2147483648/book")).status, 404);
   assert.equal(availabilityReads.length, reads);
-  assert.equal((await request("/screening/404/book")).status, 404);
+  const missing = await request("/screening/404/book");
+  assert.equal(missing.status, 404);
+  assert.match(await missing.text(), /Screening not found/);
   assert.equal(availabilityReads.at(-1), 404);
+});
+
+test("sold-out and expired screenings offer other showtimes instead of prompting seat selection", async () => {
+  for (const [id, message] of [[2, /No seats are available/], [3, /Booking is closed/]]) {
+    const response = await request(`/screening/${id}/book`);
+    assert.equal(response.status, 200);
+    const html = markup(await response.text());
+    assert.match(html, message);
+    assert.match(html, /href="\/movie\/details"[^>]*>Find another showtime<\/a>/);
+    assert.doesNotMatch(html, /No seats selected|Sign in to book|>Book seats</);
+    const seats = html.match(/<button\b[^>]*aria-label="Seat [^"]*"[^>]*>/g);
+    assert.equal(seats.length, 80);
+    assert.ok(seats.every((seat) => /\sdisabled(?:=|\s|>)/.test(seat)));
+  }
+});
+
+test("seat-map and ticket read failures show a safe retry and do not masquerade as empty states", async () => {
+  const booking = markup(await (await request("/screening/4/book")).text());
+  assert.match(booking, /Seat availability is temporarily unavailable/);
+  assert.match(booking, /<button\b[^>]*>Try again<\/button>/);
+  assert.doesNotMatch(booking, /private database error sentinel|No seats are available/);
+
+  const tickets = markup(await (await request("/my-tickets", { headers: { cookie: sessionCookie("tickets-error") } })).text());
+  assert.match(tickets, /Tickets are temporarily unavailable/);
+  assert.match(tickets, /<button\b[^>]*>Try again<\/button>/);
+  assert.doesNotMatch(tickets, /private database error sentinel|No tickets yet/);
+});
+
+test("My Tickets streams a loading status only after checking the session", async () => {
+  const gate = Promise.withResolvers();
+  waitForTickets = gate.promise;
+  try {
+    const response = await request("/my-tickets", {
+      headers: { cookie: sessionCookie("bob"), "Accept-Encoding": "identity" },
+    });
+    gate.resolve();
+    const html = markup(await response.text());
+    assert.equal(response.status, 200);
+    assert.match(html, /role="status"[^>]*>\s*<p[^>]*>Loading tickets/);
+    assert.match(html, /Bob Screening/);
+    assert.doesNotMatch(html, /Alice Screening/);
+  } finally {
+    gate.resolve();
+    waitForTickets = undefined;
+  }
 });
 
 test("My Tickets redirects a guest or invalid session without querying tickets", async () => {
