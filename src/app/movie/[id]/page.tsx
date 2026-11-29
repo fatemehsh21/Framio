@@ -2,13 +2,13 @@ import { ArrowLeft, CalendarDays, Ticket } from "lucide-react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
+import MoviePoster from "@/components/movie/MoviePoster";
 import { buttonVariants } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { RetryButton } from "@/components/ui/retry-button";
 import { StatePanel } from "@/components/ui/state-panel";
 import { formatUtcDate } from "@/lib/date";
 import { getMovie, listScreenings } from "@/lib/movies";
-import MoviePoster from "./movie-poster";
 
 export const dynamic = "force-dynamic";
 

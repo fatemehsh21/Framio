@@ -9,11 +9,11 @@ const Header = async () => {
   await connection();
   const viewer = await getViewer().catch(() => null);
   return (
-    <div className="w-full sticky top-0 py-4 border-b border-border z-50 bg-card/80 backdrop-blur-lg">
+    <header className="w-full sticky top-0 py-4 border-b border-border z-50 bg-card/80 backdrop-blur-lg">
       <div className="container flex items-center justify-between !px-3 sm:!px-8">
-        <Link href={"/"} className="flex items-center gap-2">
+        <Link href="/" className="flex items-center gap-2 rounded-sm focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring">
           <div className="rounded-lg bg-gradient-primary w-8 h-8 flex items-center justify-center">
-            <Film className="w-5 h-5 text-primary-foreground" />
+            <Film aria-hidden="true" className="w-5 h-5 text-primary-foreground" />
           </div>
           <span className="text-xl font-bold bg-gradient-primary bg-clip-text text-transparent">
             Cineentry
@@ -30,7 +30,7 @@ const Header = async () => {
           ) : <span role="status" className="text-right text-xs text-muted-foreground sm:text-sm">Account unavailable</span>}
         </nav>
       </div>
-    </div>
+    </header>
   );
 };
 

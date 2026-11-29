@@ -2,7 +2,7 @@
 
 import { CheckCircle, Ticket, X } from "lucide-react";
 import Link from "next/link";
-import { useRef, useState } from "react";
+import { useRef, useState, type KeyboardEvent } from "react";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { RetryButton } from "@/components/ui/retry-button";
 import type { BookingResult } from "@/lib/bookings";
@@ -15,6 +15,8 @@ const seatStyles = {
   selected: "border-primary bg-primary text-primary-foreground",
   booked: "border-border bg-background/70 text-muted-foreground",
 };
+
+const seatLabels = SEAT_ROWS.flatMap((row) => SEAT_NUMBERS.map((number) => row + number));
 
 const messages = {
   conflict: "Some seats are no longer available. The map has been updated. Choose your seats again.",
@@ -38,6 +40,7 @@ type SeatPickerProps = {
 
 export default function SeatPicker(props: SeatPickerProps) {
   const [selected, setSelected] = useState<string[]>([]);
+  const [focusedSeat, setFocusedSeat] = useState<string>();
   const [result, setResult] = useState<BookingResult>();
   const [pending, setPending] = useState(false);
   const submitting = useRef(false);
@@ -51,7 +54,25 @@ export default function SeatPicker(props: SeatPickerProps) {
     : soldOut ? messages["sold-out"] : undefined;
   const needsReview = result?.status === "error";
   const locked = Boolean(closedMessage) || needsReview || result?.status === "success";
+  const tabSeat = focusedSeat && !booked.has(focusedSeat) ? focusedSeat : seatLabels.find((seat) => !booked.has(seat));
   const signInHref = `/sign-in?next=${encodeURIComponent(`/screening/${props.screeningId}/book`)}`;
+
+  function moveSeatFocus(event: KeyboardEvent<HTMLButtonElement>, row: string, number: number) {
+    const { key } = event;
+    if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey ||
+        !["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Home", "End"].includes(key)) return;
+
+    event.preventDefault();
+    const vertical = key === "ArrowUp" || key === "ArrowDown";
+    const line = vertical ? SEAT_ROWS.map((seatRow) => seatRow + number) : SEAT_NUMBERS.map((seatNumber) => row + seatNumber);
+    const position = line.indexOf(row + number);
+    const backwards = key === "ArrowLeft" || key === "ArrowUp";
+    const candidates = key === "Home" ? line
+      : key === "End" ? line.reverse()
+      : backwards ? line.slice(0, position).reverse() : line.slice(position + 1);
+    const next = candidates.find((seat) => !booked.has(seat));
+    if (next) event.currentTarget.closest("[data-seat-map]")?.querySelector<HTMLButtonElement>(`[data-seat="${next}"]`)?.focus();
+  }
 
   async function submit() {
     if (submitting.current || locked || !props.signedIn || result?.status === "unauthenticated" || !selected.length) return;
@@ -83,7 +104,7 @@ export default function SeatPicker(props: SeatPickerProps) {
           <div className="mx-6 rounded-t-[50%] border-t-2 border-primary bg-linear-to-b from-primary/16 to-transparent pt-3 text-center text-xs font-semibold tracking-widest text-primary">
             SCREEN
           </div>
-          <div className="mt-6 space-y-1.5">
+          <div data-seat-map="" role="group" aria-label="Seats" aria-describedby="seat-keyboard-help" className="mt-6 space-y-1.5">
             {SEAT_ROWS.map((row) => (
               <div key={row} className="grid grid-cols-[1rem_repeat(10,minmax(0,1fr))] items-center gap-0.5 sm:grid-cols-[1.5rem_repeat(10,minmax(0,1fr))] sm:gap-2">
                 <span aria-hidden="true" className="text-center text-xs font-semibold text-muted-foreground">{row}</span>
@@ -96,10 +117,17 @@ export default function SeatPicker(props: SeatPickerProps) {
                     <button
                       key={label}
                       type="button"
+                      data-seat={label}
                       aria-label={taken ? `Seat ${label}, booked` : `Seat ${label}`}
                       aria-pressed={taken ? undefined : pressed}
                       disabled={taken || locked || pending}
-                      onClick={() => setSelected((current) => toggleSeat(current, label, booked))}
+                      tabIndex={label === tabSeat && !locked && !pending ? 0 : -1}
+                      onFocus={() => setFocusedSeat(label)}
+                      onKeyDown={(event) => moveSeatFocus(event, row, number)}
+                      onClick={() => {
+                        setFocusedSeat(label);
+                        setSelected((current) => toggleSeat(current, label, booked));
+                      }}
                       className={cn(
                         "flex h-9 min-w-0 items-center justify-center rounded-t-lg rounded-b-sm border text-xs font-semibold tabular-nums enabled:hover:border-primary enabled:hover:brightness-110 focus-visible:z-10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:cursor-not-allowed motion-safe:transition-colors sm:h-11",
                         number === 6 && "ml-1 sm:ml-2",
@@ -124,6 +152,7 @@ export default function SeatPicker(props: SeatPickerProps) {
             </li>
           ))}
         </ul>
+        <p id="seat-keyboard-help" className="mt-3 text-center text-xs text-muted-foreground">Use arrow keys to move between seats. Press Space or Enter to select.</p>
       </section>
 
       <section aria-labelledby="summary-title" className="rounded-2xl border border-border bg-card p-5 sm:p-6">

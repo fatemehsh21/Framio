@@ -76,6 +76,29 @@ const find = (tree, predicate) => elements(tree).find(predicate);
 const actionButton = (tree) => find(tree, ({ type }) => type === "Button");
 const statusMessage = (tree) => content(find(tree, ({ props }) => props.role === "status"));
 
+test("poster fallbacks preserve the 2:3 frame when a local file is missing or fails to load", () => {
+  for (const variant of ["catalog", "details", "booking"]) {
+    const render = loadComponent("../src/components/movie/MoviePoster.tsx", {
+      "next/image": { default: "Image" },
+    });
+    const movie = { title: "The Last Tram Home", variant };
+    const absent = render({ ...movie, path: null });
+    assert.match(content(absent), /Poster unavailable/);
+
+    const pending = render({ ...movie, path: "/images/movies/missing.webp" });
+    const image = find(pending, ({ type }) => type === "Image");
+    assert.equal(image.props.alt, "Poster for The Last Tram Home");
+    image.props.onError();
+
+    const failed = render({ ...movie, path: "/images/movies/missing.webp" });
+    assert.match(content(failed), /Poster unavailable/);
+    assert.equal(find(failed, ({ type }) => type === "Image"), undefined);
+    assert.ok(pending.props.className.includes("aspect-[2/3]"));
+    assert.equal(absent.props.className, pending.props.className);
+    assert.equal(failed.props.className, pending.props.className);
+  }
+});
+
 for (const [action, component, pendingLabel, destination] of [
   ["signIn", "SignInForm", "Signing in…", "/my-tickets"],
   ["signUp", "SignUpForm", "Creating account…", "/"],
@@ -127,7 +150,57 @@ for (const [action, component, pendingLabel, destination] of [
   });
 }
 
-function seatPicker(bookSeats) {
+test("sign-up password toggles work independently and preserve the form field values", () => {
+  let isSubmitting = false;
+  const render = loadComponent("../src/components/auth/SignUpForm.tsx", {
+    "react-hook-form": {
+      useForm: () => ({
+        control: {},
+        handleSubmit: mock.fn(),
+        formState: { errors: {}, isSubmitting },
+      }),
+      Controller: "Controller",
+    },
+    "@hookform/resolvers/yup": { yupResolver: () => undefined },
+    "@/lib/validations/auth.schema": {},
+    "@/lib/auth-client": {},
+  });
+  const onChange = mock.fn();
+  const value = "test-password";
+
+  function passwordField(name) {
+    const controller = find(render(), ({ type, props }) => type === "Controller" && props.name === name);
+    const tree = controller.props.render({ field: { name, onChange, value }, fieldState: { invalid: false } });
+    const input = find(tree, ({ type }) => type === "Input").props;
+    const toggle = find(tree, ({ type }) => type === "button").props;
+    assert.equal(toggle.type, "button");
+    assert.equal(toggle["aria-controls"], input.id);
+    assert.equal(input.value, value);
+    assert.equal(input.onChange, onChange);
+    assert.equal(input.autoComplete, "new-password");
+    return { input, toggle };
+  }
+
+  assert.equal(passwordField("password").input.type, "password");
+  assert.equal(passwordField("confirmPassword").input.type, "password");
+  passwordField("password").toggle.onClick();
+  assert.equal(passwordField("password").input.type, "text");
+  assert.equal(passwordField("password").toggle["aria-label"], "Hide password");
+  assert.equal(passwordField("confirmPassword").input.type, "password");
+  passwordField("confirmPassword").toggle.onClick();
+  passwordField("password").toggle.onClick();
+  assert.equal(passwordField("password").input.type, "password");
+  assert.equal(passwordField("confirmPassword").input.type, "text");
+  assert.equal(passwordField("confirmPassword").toggle["aria-label"], "Hide password confirmation");
+  passwordField("confirmPassword").toggle.onClick();
+  assert.equal(passwordField("confirmPassword").input.type, "password");
+  isSubmitting = true;
+  assert.equal(passwordField("password").toggle.disabled, true);
+  assert.equal(passwordField("confirmPassword").toggle.disabled, true);
+  assert.equal(onChange.mock.callCount(), 0);
+});
+
+function seatPicker(bookSeats, props = {}) {
   const render = loadComponent("../src/app/screening/[id]/book/seat-picker.tsx", {
     "@/lib/seats": seats,
     "@/lib/utils": { cn: (...values) => values.filter(Boolean).join(" ") },
@@ -136,10 +209,52 @@ function seatPicker(bookSeats) {
   return () => render({
     screeningId: 1, showtimesHref: "/movie/details", bookedSeats: [], capacity: 80,
     unitPriceCents: 1200, expired: false, signedIn: true,
+    ...props,
   });
 }
 
 const seat = (tree, label) => find(tree, ({ props }) => props["aria-label"] === label);
+
+test("seat map uses one tab stop and moves with arrows without selecting or focusing booked seats", () => {
+  const render = seatPicker(mock.fn(), { bookedSeats: ["A1", "A3", "B4", "A10"] });
+  const entrySeat = () => find(render(), ({ props }) => props["data-seat"] && props.tabIndex === 0);
+  const focused = mock.fn();
+  function press(label, key, modifiers = {}) {
+    const preventDefault = mock.fn();
+    seat(render(), `Seat ${label}`).props.onKeyDown({
+      key, preventDefault, ...modifiers,
+      currentTarget: {
+        closest: () => ({
+          querySelector: (selector) => ({
+            focus() {
+              const next = /^\[data-seat="([A-H]\d+)"\]$/.exec(selector)?.[1];
+              focused(next);
+              seat(render(), `Seat ${next}`).props.onFocus();
+            },
+          }),
+        }),
+      },
+    });
+    return preventDefault.mock.callCount();
+  }
+
+  assert.equal(entrySeat().props["data-seat"], "A2");
+  assert.equal(elements(render()).filter(({ props }) => props["data-seat"] && props.tabIndex === 0).length, 1);
+  assert.equal(press("A2", "ArrowRight"), 1);
+  assert.equal(entrySeat().props["data-seat"], "A4");
+  assert.equal(press("A4", "ArrowDown"), 1);
+  assert.equal(entrySeat().props["data-seat"], "C4");
+  assert.equal(press("C4", "ArrowUp"), 1);
+  assert.equal(press("A4", "End"), 1);
+  assert.equal(entrySeat().props["data-seat"], "A9");
+  assert.equal(press("A9", "ArrowRight"), 1);
+  assert.equal(press("A9", "Home"), 1);
+  assert.equal(entrySeat().props["data-seat"], "A2");
+  assert.equal(press("A2", "Enter"), 0);
+  assert.equal(press("A2", "ArrowLeft", { altKey: true }), 0);
+  assert.deepEqual(focused.mock.calls.map(({ arguments: args }) => args[0]), ["A4", "C4", "A4", "A9", "A2"]);
+  assert.equal(entrySeat().props["aria-pressed"], false);
+});
 
 test("a competing reservation updates available seats and a successful retry announces the receipt", async () => {
   const response = Promise.withResolvers();

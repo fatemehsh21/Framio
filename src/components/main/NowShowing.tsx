@@ -13,8 +13,8 @@ function MoviesLoading() {
       <p className="sr-only">Loading movies…</p>
       <div aria-hidden="true" className={catalogGrid}>
         {["block", "hidden sm:block", "hidden lg:block", "hidden xl:block"].map((visibility) => (
-          <div key={visibility} className={`${visibility} overflow-hidden rounded-xl border border-border bg-card`}>
-            <div className="h-80 bg-muted" />
+          <div key={visibility} className={`${visibility} overflow-hidden rounded-xl bg-card ring-1 ring-foreground/10`}>
+            <div className="aspect-[2/3] bg-muted" />
             <div className="space-y-4 p-6">
               <div className="h-6 w-2/3 rounded bg-muted" />
               <div className="h-14 rounded bg-muted" />

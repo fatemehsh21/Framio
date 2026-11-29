@@ -8,6 +8,7 @@ import { SEAT_NUMBERS, SEAT_ROWS } from "../src/lib/seats.ts";
 
 const upcoming = new Date("2032-06-04T17:15:00Z");
 const demoMovieId = "demo-last-tram";
+const demoPosterPath = "/images/movies/demo-last-tram.webp";
 const demoScreenings = [];
 let demoInserts = 0;
 const screeningReads = new Set();
@@ -70,8 +71,8 @@ before(async () => {
       availabilityReads.push(id);
       if (id === 4) throw unavailable;
       return {
-        rows: [1, 2, 3].includes(id) ? [{
-          movieId: "details", title: "The Last Tram Home", posterPath: null, startsAt: upcoming,
+        rows: [1, 2, 3, 5].includes(id) ? [{
+          movieId: "details", title: "The Last Tram Home", posterPath: id === 5 ? demoPosterPath : null, startsAt: upcoming,
           capacity: 80, unitPriceCents: 1200, expired: id === 3,
           bookedSeats: id === 2 ? SEAT_ROWS.flatMap((row) => SEAT_NUMBERS.map((number) => row + number)) : ["A1", "H10"],
         }] : [],
@@ -88,7 +89,7 @@ before(async () => {
           category: "Drama",
           durationMinutes: 94,
           description: "One last stop before dawn.",
-          posterPath: id === "with-poster" ? "/images/movies/demo.webp" : null,
+          posterPath: id === "with-poster" ? demoPosterPath : null,
         }],
       };
     }
@@ -171,6 +172,24 @@ function navigation(html) {
   assert.ok(match, "header navigation exists");
   return match[0];
 }
+
+test("audited routes expose one main landmark and a shared keyboard skip target", async () => {
+  for (const [path, headers] of [
+    ["/"], ["/movie/details"], ["/screening/1/book"],
+    ["/my-tickets", { cookie: sessionCookie("alice") }], ["/sign-in"], ["/sign-up"],
+  ]) {
+    const html = markup(await (await request(path, { headers })).text());
+    assert.equal((html.match(/<main\b/g) ?? []).length, 1, path);
+    assert.match(html, /href="#main-content"[^>]*>Skip to main content<\/a>/, path);
+    assert.match(html, /id="main-content"[^>]*tabindex="-1"/i, path);
+    assert.match(html, /<header\b[^>]*>[\s\S]*?<nav\b[^>]*aria-label="Main navigation"/, path);
+    if (path === "/sign-in") {
+      assert.doesNotMatch(html, /forgot-password|Forgot password/);
+      assert.match(html, /aria-label="Show password"[^>]*aria-controls="password"/);
+      assert.match(html, /aria-labelledby="remember-me-label"/);
+    }
+  }
+});
 
 test("catalog streams a loading status, distinguishes an empty catalog from an error, and can recover", async () => {
   const gate = Promise.withResolvers();
@@ -284,9 +303,30 @@ test("movie details show stored metadata, poster fallback, and ordered US Englis
     ["/screening/1/book", "/screening/2/book"]);
 });
 
-test("renders an available poster with accessible alt text", async () => {
-  const response = await moviePage("with-poster");
-  assert.match(await response.text(), /<img\b[^>]*alt="Poster for The Last Tram Home"/);
+test("catalog, movie details, and booking render a responsive, optimized local poster", async () => {
+  loadCatalog = async () => ({ rows: [
+    { id: demoMovieId, title: "The Last Tram Home", description: "A catalog fixture.", category: "Drama", durationMinutes: 94, posterPath: demoPosterPath },
+    { id: "no-poster", title: "No Poster", description: "A catalog fixture.", category: "Drama", durationMinutes: 94, posterPath: null },
+  ] });
+  try {
+    for (const path of ["/", "/movie/with-poster", "/screening/5/book"]) {
+      const response = await request(path);
+      assert.equal(response.status, 200, path);
+      const html = markup(await response.text());
+      const image = html.match(/<img\b[^>]*alt="Poster for The Last Tram Home"[^>]*>/)?.[0];
+      assert.ok(image, path);
+      assert.match(image, /sizes="[^"]+"/, path);
+      assert.ok(image.includes("/_next/image?url=" + encodeURIComponent(demoPosterPath)), path);
+      if (path === "/") assert.match(html, /Poster unavailable/);
+    }
+    const response = await request(`/_next/image?url=${encodeURIComponent(demoPosterPath)}&w=256&q=75`, {
+      headers: { Accept: "image/webp" },
+    });
+    assert.equal(response.status, 200);
+    assert.equal(response.headers.get("content-type"), "image/webp");
+  } finally {
+    loadCatalog = async () => ({ rows: [] });
+  }
 });
 
 test("a movie with no screenings renders its details and an empty state", async () => {

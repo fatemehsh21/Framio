@@ -8,11 +8,11 @@ async function SignInPage({ searchParams }: { searchParams: Promise<{ next?: str
   const returnTo = typeof next === "string" &&
     (next === "/my-tickets" || /^\/screening\/[1-9][0-9]{0,9}\/book$/.test(next)) ? next : "/";
   return (
-   <div className="p-8">
+   <main className="p-8">
       <div className="max-w-md mx-auto">
         <div className="text-center mb-10 space-y-3">
           <div className="rounded-2xl bg-gradient-primary w-16 h-16 flex items-center justify-center mx-auto">
-            <Film className="w-8 h-8 text-primary-foreground" />
+            <Film aria-hidden="true" className="w-8 h-8 text-primary-foreground" />
           </div>
           <h1 className="font-bold text-3xl">Welcome Back</h1>
           <p className="text-muted-foreground">
@@ -21,7 +21,7 @@ async function SignInPage({ searchParams }: { searchParams: Promise<{ next?: str
         </div>
         <SignInForm returnTo={returnTo} />
       </div>
-    </div>
+    </main>
   )
 }
 

@@ -103,6 +103,7 @@ function SignInForm({ returnTo }: { returnTo: string }) {
 
                   <div className="relative">
                     <Mail
+                      aria-hidden="true"
                       size={17}
                       className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-slate-400"
                     />
@@ -117,7 +118,7 @@ function SignInForm({ returnTo }: { returnTo: string }) {
                       aria-invalid={fieldState.invalid}
                       aria-describedby={fieldState.invalid ? "email-error" : undefined}
                       disabled={busy}
-                      className="h-10 border-[#30343E] bg-[#191D24] pl-10 text-sm text-white placeholder:text-slate-400 focus-visible:border-[#FFC52F] focus-visible:ring-[#FFC52F]/20"
+                      className="h-11 border-muted-foreground bg-[#191D24] pl-10 text-base text-white placeholder:text-slate-400 focus-visible:border-[#FFC52F] focus-visible:ring-[#FFC52F]/50 sm:text-sm"
                     />
                   </div>
 
@@ -143,6 +144,7 @@ function SignInForm({ returnTo }: { returnTo: string }) {
 
                   <div className="relative">
                     <LockKeyhole
+                      aria-hidden="true"
                       size={17}
                       className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-slate-400"
                     />
@@ -157,7 +159,7 @@ function SignInForm({ returnTo }: { returnTo: string }) {
                       aria-invalid={fieldState.invalid}
                       aria-describedby={fieldState.invalid ? "password-error" : undefined}
                       disabled={busy}
-                      className="h-10 border-[#30343E] bg-[#191D24] pr-10 pl-10 text-sm text-white placeholder:text-slate-400 focus-visible:border-[#FFC52F] focus-visible:ring-[#FFC52F]/20"
+                      className="h-11 border-muted-foreground bg-[#191D24] pr-11 pl-10 text-base text-white placeholder:text-slate-400 focus-visible:border-[#FFC52F] focus-visible:ring-[#FFC52F]/50 sm:text-sm"
                     />
 
                     <button
@@ -167,9 +169,10 @@ function SignInForm({ returnTo }: { returnTo: string }) {
                       aria-label={
                         showPassword ? "Hide password" : "Show password"
                       }
-                      className="absolute top-1/2 right-3 -translate-y-1/2 rounded-sm text-slate-400 transition-colors hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:opacity-50"
+                      aria-controls="password"
+                      className="absolute top-1/2 right-0.5 grid size-10 -translate-y-1/2 place-items-center rounded-md text-slate-400 transition-colors hover:text-white focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring disabled:opacity-50"
                     >
-                      {showPassword ? <EyeOff size={17} /> : <Eye size={17} />}
+                      {showPassword ? <EyeOff aria-hidden="true" size={17} /> : <Eye aria-hidden="true" size={17} />}
                     </button>
                   </div>
 
@@ -181,8 +184,7 @@ function SignInForm({ returnTo }: { returnTo: string }) {
             />
           </FieldGroup>
 
-          {/* Remember Me + Forgot Password */}
-          <div className="flex items-center justify-between gap-3">
+          <div>
             <Controller
               name="rememberMe"
               control={control}
@@ -190,27 +192,23 @@ function SignInForm({ returnTo }: { returnTo: string }) {
                 <div className="flex items-center gap-2">
                   <Checkbox
                     id="rememberMe"
+                    aria-labelledby="remember-me-label"
+                    className="border-muted-foreground"
                     checked={field.value}
                     onCheckedChange={field.onChange}
                     disabled={busy}
                   />
 
                   <label
+                    id="remember-me-label"
                     htmlFor="rememberMe"
-                    className="cursor-pointer text-sm text-white"
+                    className="inline-flex min-h-8 cursor-pointer items-center text-sm text-white"
                   >
                     Remember me
                   </label>
                 </div>
               )}
             />
-
-            <Link
-              href="/forgot-password"
-              className="text-sm font-medium text-[#FFC52F] transition-colors hover:text-[#FFD966]"
-            >
-              Forgot password?
-            </Link>
           </div>
 
           {errors.root?.server?.message && (

@@ -5,9 +5,9 @@ export const dynamic = "force-dynamic";
 
 export default function Home() {
   return (
-    <div>
+    <main>
       <Hero />
       <NowShowing />
-    </div>
+    </main>
   );
 }

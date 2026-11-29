@@ -7,11 +7,20 @@ import { useRef, useState } from "react";
 import { SignUpFormValues, signUpSchema } from "@/lib/validations/auth.schema";
 import { authClient } from "@/lib/auth-client";
 import { yupResolver } from "@hookform/resolvers/yup";
+import { Eye, EyeOff, LockKeyhole, Mail, User } from "lucide-react";
 import { Button } from "../ui/button";
 import Link from "next/link";
 
+const passwordFields = [
+  { name: "password", label: "Password", id: "form-rhf-demo-password", errorId: "sign-up-password-error", placeholder: "Enter your password" },
+  { name: "confirmPassword", label: "Confirm Password", id: "form-rhf-demo-confirm-password", errorId: "sign-up-confirm-error", placeholder: "Confirm your password" },
+] as const;
+
+const fieldIconClass = "pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-slate-400";
+
 const SignUpForm = () => {
   const [pending, setPending] = useState(false);
+  const [visiblePasswords, setVisiblePasswords] = useState({ password: false, confirmPassword: false });
   const submitting = useRef(false);
 
   const {
@@ -89,15 +98,19 @@ const SignUpForm = () => {
                     <FieldLabel htmlFor="form-rhf-demo-name">
                       Full Name
                     </FieldLabel>
-                    <Input
-                      {...field}
-                      id="form-rhf-demo-name"
-                      aria-invalid={fieldState.invalid}
-                      aria-describedby={fieldState.invalid ? "sign-up-name-error" : undefined}
-                      disabled={busy}
-                      placeholder="Enter your full name"
-                      autoComplete="name"
-                    />
+                    <div className="relative">
+                      <User aria-hidden="true" size={17} className={fieldIconClass} />
+                      <Input
+                        {...field}
+                        id="form-rhf-demo-name"
+                        className="h-11 border-muted-foreground pl-10"
+                        aria-invalid={fieldState.invalid}
+                        aria-describedby={fieldState.invalid ? "sign-up-name-error" : undefined}
+                        disabled={busy}
+                        placeholder="Enter your full name"
+                        autoComplete="name"
+                      />
+                    </div>
                     {fieldState.invalid && (
                       <FieldError id="sign-up-name-error" errors={[fieldState.error]} />
                     )}
@@ -110,70 +123,67 @@ const SignUpForm = () => {
                 render={({ field, fieldState }) => (
                   <Field data-invalid={fieldState.invalid}>
                     <FieldLabel htmlFor="form-rhf-demo-email">Email</FieldLabel>
-                    <Input
-                      {...field}
-                      id="form-rhf-demo-email"
-                      aria-invalid={fieldState.invalid}
-                      aria-describedby={fieldState.invalid ? "sign-up-email-error" : undefined}
-                      disabled={busy}
-                      placeholder="Enter your email"
-                      autoComplete="email"
-                      type="email"
-                    />
+                    <div className="relative">
+                      <Mail aria-hidden="true" size={17} className={fieldIconClass} />
+                      <Input
+                        {...field}
+                        id="form-rhf-demo-email"
+                        className="h-11 border-muted-foreground pl-10"
+                        aria-invalid={fieldState.invalid}
+                        aria-describedby={fieldState.invalid ? "sign-up-email-error" : undefined}
+                        disabled={busy}
+                        placeholder="Enter your email"
+                        autoComplete="email"
+                        type="email"
+                      />
+                    </div>
                     {fieldState.invalid && (
                       <FieldError id="sign-up-email-error" errors={[fieldState.error]} />
                     )}
                   </Field>
                 )}
               />
-              <Controller
-                name="password"
-                control={control}
-                render={({ field, fieldState }) => (
-                  <Field data-invalid={fieldState.invalid}>
-                    <FieldLabel htmlFor="form-rhf-demo-password">
-                      Password
-                    </FieldLabel>
-                    <Input
-                      {...field}
-                      id="form-rhf-demo-password"
-                      aria-invalid={fieldState.invalid}
-                      aria-describedby={fieldState.invalid ? "sign-up-password-error" : undefined}
-                      disabled={busy}
-                      placeholder="Enter your password"
-                      type="password"
-                      autoComplete="new-password"
-                    />
-                    {fieldState.invalid && (
-                      <FieldError id="sign-up-password-error" errors={[fieldState.error]} />
+              {passwordFields.map(({ name, label, id, errorId, placeholder }) => {
+                const visible = visiblePasswords[name];
+                const Icon = visible ? EyeOff : Eye;
+                return (
+                  <Controller
+                    key={name}
+                    name={name}
+                    control={control}
+                    render={({ field, fieldState }) => (
+                      <Field data-invalid={fieldState.invalid}>
+                        <FieldLabel htmlFor={id}>{label}</FieldLabel>
+                        <div className="relative">
+                          <LockKeyhole aria-hidden="true" size={17} className={fieldIconClass} />
+                          <Input
+                            {...field}
+                            id={id}
+                            className="h-11 border-muted-foreground pr-11 pl-10"
+                            aria-invalid={fieldState.invalid}
+                            aria-describedby={fieldState.invalid ? errorId : undefined}
+                            disabled={busy}
+                            placeholder={placeholder}
+                            type={visible ? "text" : "password"}
+                            autoComplete="new-password"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => setVisiblePasswords((current) => ({ ...current, [name]: !current[name] }))}
+                            disabled={busy}
+                            aria-label={`${visible ? "Hide" : "Show"} ${name === "password" ? "password" : "password confirmation"}`}
+                            aria-controls={id}
+                            className="absolute top-1/2 right-0.5 grid size-10 -translate-y-1/2 place-items-center rounded-md text-slate-400 transition-colors hover:text-white focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring disabled:opacity-50"
+                          >
+                            <Icon aria-hidden="true" size={17} />
+                          </button>
+                        </div>
+                        {fieldState.invalid && <FieldError id={errorId} errors={[fieldState.error]} />}
+                      </Field>
                     )}
-                  </Field>
-                )}
-              />
-              <Controller
-                name="confirmPassword"
-                control={control}
-                render={({ field, fieldState }) => (
-                  <Field data-invalid={fieldState.invalid}>
-                    <FieldLabel htmlFor="form-rhf-demo-confirm-password">
-                      Confirm Password
-                    </FieldLabel>
-                    <Input
-                      {...field}
-                      id="form-rhf-demo-confirm-password"
-                      aria-invalid={fieldState.invalid}
-                      aria-describedby={fieldState.invalid ? "sign-up-confirm-error" : undefined}
-                      disabled={busy}
-                      placeholder="Confirm your password"
-                      type="password"
-                      autoComplete="new-password"
-                    />
-                    {fieldState.invalid && (
-                      <FieldError id="sign-up-confirm-error" errors={[fieldState.error]} />
-                    )}
-                  </Field>
-                )}
-              />
+                  />
+                );
+              })}
               {errors.root?.server?.message && (
                 <FieldError className="rounded-lg border border-destructive/35 bg-destructive/10 p-3">
                   {errors.root.server.message}

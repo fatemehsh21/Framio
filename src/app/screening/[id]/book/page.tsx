@@ -1,7 +1,7 @@
 import { ArrowLeft, CalendarDays } from "lucide-react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import MoviePoster from "@/app/movie/[id]/movie-poster";
+import MoviePoster from "@/components/movie/MoviePoster";
 import { buttonVariants } from "@/components/ui/button";
 import { RetryButton } from "@/components/ui/retry-button";
 import { StatePanel } from "@/components/ui/state-panel";
@@ -33,7 +33,7 @@ export default async function BookingPage({ params }: { params: Promise<{ id: st
       {screening ? (
         <>
           <header className="mb-6 flex items-center gap-4 rounded-2xl border border-border bg-gradient-hero p-4 sm:gap-6 sm:px-6">
-            <MoviePoster key={screening.posterPath} path={screening.posterPath} title={screening.title} compact />
+            <MoviePoster key={screening.posterPath} path={screening.posterPath} title={screening.title} variant="booking" />
             <div className="min-w-0">
               <h1 className="text-sm font-semibold text-primary">Choose your seats</h1>
               <p className="mt-1 text-2xl font-bold wrap-break-word sm:text-4xl">{screening.title}</p>

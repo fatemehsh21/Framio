@@ -26,6 +26,12 @@ Keep `.env.local` private. Next.js loads it when the app runs.
 4. If the assigned-seat upgrade has yet to be applied, follow the manual upgrade below. To populate the demo catalog, run [database/seed.sql](database/seed.sql) in the same dev database. It adds ten fictional demo movies and preserves any existing rows.
 5. From **Connect** on the same Neon branch, copy the development database URL to `DATABASE_URL` in `.env.local` and restart the app. The home page reads the movie catalog from PostgreSQL at request time.
 
+### Refresh the demo catalog on existing Neon dev
+
+Run [database/003-demo-catalog.sql](database/003-demo-catalog.sql) manually in the Neon SQL Editor on the **dev** branch. It updates the metadata and local poster paths of the ten existing demo movies by ID. Screenings and bookings keep their existing references. If any demo rows are missing, run [database/seed.sql](database/seed.sql) to insert them.
+
+The local WebP posters in [public/images/movies](public/images/movies) are original illustrations generated for these fictional films with OpenAI ImageGen. No third-party poster art or reference images were used. See [OpenAI's terms on output ownership](https://openai.com/policies/terms-of-use/).
+
 ### Manual assigned-seat upgrade on Neon dev
 
 1. Stop booking traffic on dev. In the Neon SQL Editor, confirm the selected branch is the existing **dev** branch and the database matches the app's dev connection. Keep the Better Auth and existing cinema tables in place.
@@ -45,7 +51,7 @@ The refresh reads the upcoming schedule first and issues an insert only when it 
 ```bash
 npm exec -- tsc --noEmit --incremental false
 npm run lint
-node --test tests/movies.test.mjs tests/demo-screenings.test.mjs tests/date.test.mjs tests/bookings.test.mjs
+node --test tests/demo-catalog.test.mjs tests/movies.test.mjs tests/demo-screenings.test.mjs tests/date.test.mjs tests/bookings.test.mjs
 npm run build
 node --test tests/movie-details.test.mjs
 npm run start
