@@ -51,10 +51,13 @@ The refresh reads the upcoming schedule first and issues an insert only when it 
 ```bash
 npm exec -- tsc --noEmit --incremental false
 npm run lint
-node --test tests/demo-catalog.test.mjs tests/movies.test.mjs tests/demo-screenings.test.mjs tests/date.test.mjs tests/bookings.test.mjs
 npm run build
-node --test tests/movie-details.test.mjs
+node --test "tests/*.test.mjs"
 npm run start
 ```
 
-Configure the environment variables before building. Development and production builds use the bundled Geist Sans Variable font from [Vercel’s Geist v1.9.2 release](https://github.com/vercel/geist-font/releases/tag/v1.9.2). Its [SIL Open Font License](src/fonts/OFL.txt) is included with the font.
+Configure the environment variables before building. For public hosting, set `BETTER_AUTH_URL` to the canonical HTTPS origin and use a production-only `BETTER_AUTH_SECRET` and `DATABASE_URL`. Keep the database connection and secret in the hosting provider's private environment settings. If a reverse proxy fronts the app, preserve the public host and ensure it replaces client-supplied IP headers so Better Auth's default IP-based limits are effective. See [Better Auth's security documentation](https://better-auth.com/docs/reference/security).
+
+The HTTP tests use the production build with a mocked PostgreSQL pool. Run the build first. To verify actual database locking and session persistence before publishing, use an isolated staging environment and the deployed schema.
+
+Development and production builds use the bundled Geist Sans Variable font from [Vercel’s Geist v1.9.2 release](https://github.com/vercel/geist-font/releases/tag/v1.9.2). Its [SIL Open Font License](src/fonts/OFL.txt) is included with the font.

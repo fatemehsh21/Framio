@@ -6,6 +6,7 @@ import { useForm, Controller } from "react-hook-form";
 import { useRef, useState } from "react";
 import { SignUpFormValues, signUpSchema } from "@/lib/validations/auth.schema";
 import { authClient } from "@/lib/auth-client";
+import { authPageHref } from "@/lib/auth-return";
 import { yupResolver } from "@hookform/resolvers/yup";
 import { Eye, EyeOff, LockKeyhole, Mail, User } from "lucide-react";
 import { Button } from "../ui/button";
@@ -18,7 +19,7 @@ const passwordFields = [
 
 const fieldIconClass = "pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-slate-400";
 
-const SignUpForm = () => {
+const SignUpForm = ({ returnTo }: { returnTo: string }) => {
   const [pending, setPending] = useState(false);
   const [visiblePasswords, setVisiblePasswords] = useState({ password: false, confirmPassword: false });
   const submitting = useRef(false);
@@ -51,11 +52,11 @@ const SignUpForm = () => {
         name: values.name,
         email: values.email,
         password: values.password,
-        callbackURL: "/",
+        callbackURL: returnTo,
       });
 
       if (!error) {
-        window.location.replace("/");
+        window.location.replace(returnTo);
         return;
       }
 
@@ -200,7 +201,7 @@ const SignUpForm = () => {
               Already have an account?{" "}
             </span>
             <Link
-              href="/sign-in"
+              href={authPageHref("/sign-in", returnTo)}
               className="text-primary hover:underline font-medium"
             >
               Sign in

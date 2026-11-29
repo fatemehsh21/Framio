@@ -1,8 +1,10 @@
 import SignUpForm from "@/components/auth/SignUpForm";
+import { getAuthReturnTo } from "@/lib/auth-return";
 import { Film } from "lucide-react";
 import React from "react";
 
-function SignUpPage() {
+async function SignUpPage({ searchParams }: { searchParams: Promise<{ next?: string | string[] }> }) {
+  const { next } = await searchParams;
   return (
     <main className="p-8">
       <div className="max-w-md mx-auto">
@@ -15,7 +17,7 @@ function SignUpPage() {
             Create your account to get started
           </p>
         </div>
-        <SignUpForm />
+        <SignUpForm returnTo={getAuthReturnTo(next)} />
       </div>
     </main>
   );

@@ -15,7 +15,14 @@ const pool =
   new Pool({
     connectionString,
     max: 10,
+    connectionTimeoutMillis: 5_000,
   });
+
+if (!globalForPg.pgPool) {
+  pool.on("error", () => {
+    console.error("An idle PostgreSQL connection failed and was removed from the pool.");
+  });
+}
 
 if (process.env.NODE_ENV !== "production") {
   globalForPg.pgPool = pool;

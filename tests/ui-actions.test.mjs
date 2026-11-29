@@ -4,6 +4,7 @@ import { createRequire } from "node:module";
 import { mock, test } from "node:test";
 import { compileFunction } from "node:vm";
 import ts from "typescript";
+import * as authReturn from "../src/lib/auth-return.ts";
 import * as seats from "../src/lib/seats.ts";
 
 const requireModule = createRequire(import.meta.url);
@@ -42,6 +43,7 @@ function loadComponent(path, dependencies, replace = mock.fn()) {
         return hooks[slot] ??= { current: initial };
       },
     },
+    "@/lib/auth-return": authReturn,
     ...dependencies,
   };
   const source = readFileSync(new URL(path, import.meta.url), "utf8");
@@ -101,7 +103,7 @@ test("poster fallbacks preserve the 2:3 frame when a local file is missing or fa
 
 for (const [action, component, pendingLabel, destination] of [
   ["signIn", "SignInForm", "Signing in…", "/my-tickets"],
-  ["signUp", "SignUpForm", "Creating account…", "/"],
+  ["signUp", "SignUpForm", "Creating account…", "/screening/42/book"],
 ]) {
   test(`${action} guards duplicate requests, keeps a safe error inline, and redirects only on success`, async () => {
     const response = Promise.withResolvers();
@@ -146,6 +148,7 @@ for (const [action, component, pendingLabel, destination] of [
     send.mock.mockImplementationOnce(async () => ({ error: null }));
     await submit();
     assert.deepEqual(replace.mock.calls.map(({ arguments: args }) => args), [[destination]]);
+    if (action === "signUp") assert.equal(send.mock.calls.at(-1).arguments[0].callbackURL, destination);
     assert.equal(actionButton(form()).props.disabled, true);
   });
 }
@@ -169,7 +172,7 @@ test("sign-up password toggles work independently and preserve the form field va
   const value = "test-password";
 
   function passwordField(name) {
-    const controller = find(render(), ({ type, props }) => type === "Controller" && props.name === name);
+    const controller = find(render({ returnTo: "/" }), ({ type, props }) => type === "Controller" && props.name === name);
     const tree = controller.props.render({ field: { name, onChange, value }, fieldState: { invalid: false } });
     const input = find(tree, ({ type }) => type === "Input").props;
     const toggle = find(tree, ({ type }) => type === "button").props;

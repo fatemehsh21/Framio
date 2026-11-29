@@ -1,12 +1,12 @@
 import SignInForm from '@/components/auth/SignInForm'
+import { getAuthReturnTo } from '@/lib/auth-return'
 import { Film } from 'lucide-react'
 import React from 'react'
 
 
 async function SignInPage({ searchParams }: { searchParams: Promise<{ next?: string | string[] }> }) {
   const { next } = await searchParams;
-  const returnTo = typeof next === "string" &&
-    (next === "/my-tickets" || /^\/screening\/[1-9][0-9]{0,9}\/book$/.test(next)) ? next : "/";
+  const returnTo = getAuthReturnTo(next);
   return (
    <main className="p-8">
       <div className="max-w-md mx-auto">

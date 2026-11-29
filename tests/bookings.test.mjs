@@ -110,6 +110,62 @@ test("requests above remaining capacity or containing an occupied seat refresh t
   }
 });
 
+test("with a simulated row lock, competing requests see the committed seat and only one booking commits", { timeout: 3_000 }, async () => {
+  const firstSeatWrite = Promise.withResolvers();
+  const secondLock = Promise.withResolvers();
+  const firstCommit = Promise.withResolvers();
+  const committedSeats = [];
+  const bookingWrites = [];
+  let connections = 0;
+  const db = {
+    async connect() {
+      const connection = ++connections;
+      let pendingSeats = [];
+      return {
+        async query(sql, args) {
+          if (sql.startsWith("SELECT id")) {
+            assert.match(sql, /FOR UPDATE/);
+            if (connection === 2) {
+              secondLock.resolve();
+              await firstCommit.promise;
+            }
+            return { rowCount: 1 };
+          }
+          if (sql.startsWith("SELECT capacity")) {
+            return { rows: [{ capacity: SEAT_CAPACITY, unitPriceCents: 1200, expired: false, bookedSeats: [...committedSeats] }] };
+          }
+          if (sql.startsWith("INSERT INTO public.bookings ")) {
+            bookingWrites.push(args);
+            return { rows: [{ id: connection }] };
+          }
+          if (sql.startsWith("INSERT INTO public.booking_seats")) {
+            pendingSeats = args[2];
+            firstSeatWrite.resolve();
+            await secondLock.promise;
+          } else if (sql === "COMMIT") {
+            committedSeats.push(...pendingSeats);
+            firstCommit.resolve();
+          } else {
+            assert.match(sql, /^(BEGIN ISOLATION LEVEL READ COMMITTED|ROLLBACK)$/);
+          }
+          return { rows: [] };
+        },
+        release() {},
+      };
+    },
+  };
+
+  const first = createBooking(db, "alice", 1, ["A1"]);
+  await firstSeatWrite.promise;
+  const second = createBooking(db, "bob", 1, ["A1"]);
+  assert.deepEqual(await Promise.all([first, second]), [
+    { status: "success", bookingId: 1, seats: ["A1"], totalCents: 1200 },
+    { status: "conflict", bookedSeats: ["A1"] },
+  ]);
+  assert.deepEqual(bookingWrites, [["alice", 1]]);
+  assert.deepEqual(committedSeats, ["A1"]);
+});
+
 test("rejects an absent or expired screening, including expiry between availability and insertion", async () => {
   for (const [options, status] of [
     [{ missing: true }, "not-found"],

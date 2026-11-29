@@ -19,6 +19,7 @@ const ticketReads = [];
 const availabilityReads = [];
 const revokedTokens = new Set();
 const sessionReads = [];
+const sessionUpdates = [];
 // Supply schema metadata for Better Auth's own runtime validation without a live database.
 const authColumns = Object.values(getAuthTables({})).flatMap(({ modelName, fields }) =>
   ["id", ...Object.keys(fields)].map((column) => ({
@@ -115,16 +116,25 @@ before(async () => {
       }
       if (sql.includes('from "account"')) return { rows: [] };
       const now = new Date();
+      if (sql.startsWith('update "session"')) {
+        sessionUpdates.push(sql);
+        return {
+          command: "UPDATE", rowCount: 1, rows: [{
+            id: "fixture-refresh-viewer", userId: "refresh-viewer", token: "fixture-refresh-viewer",
+            createdAt: now, updatedAt: now, expiresAt: new Date(now.getTime() + 7 * 86_400_000),
+          }],
+        };
+      }
       if (sql.includes('from "session"')) {
         sessionReads.push(key);
         if (revokedTokens.has(key)) return { rows: [] };
         const userId = key.replace(/^fixture-/, "");
         if (userId === "session-error") throw unavailable;
-        assert.ok(["alice", "bob", "empty-viewer", "logout-viewer", "tickets-error"].includes(userId));
+        assert.ok(["alice", "bob", "empty-viewer", "logout-viewer", "tickets-error", "refresh-viewer"].includes(userId));
         return {
           rows: [{
             id: key, userId, token: key, createdAt: now, updatedAt: now,
-            expiresAt: new Date(now.getTime() + 7 * 24 * 60 * 60 * 1000),
+            expiresAt: new Date(now.getTime() + (userId === "refresh-viewer" ? 5 : 7) * 86_400_000),
           }],
         };
       }
@@ -276,6 +286,36 @@ test("session lookup failures keep account controls distinct from guest controls
   assert.doesNotMatch(booking, /Sign in to book|private database error sentinel/);
 });
 
+test("rendering a refreshable session leaves it untouched and the auth endpoint renews its browser cookie", async () => {
+  const cookie = sessionCookie("refresh-viewer");
+  const render = await request("/", { headers: { cookie } });
+  assert.match(navigation(await render.text()), /Open user menu/);
+  assert.equal(sessionUpdates.length, 0);
+
+  const refresh = await request("/api/auth/get-session", {
+    method: "POST",
+    body: "{}",
+    headers: { cookie, origin: "http://localhost:3000", "content-type": "application/json" },
+  });
+  assert.equal(refresh.status, 200);
+  assert.equal((await refresh.json()).user.id, "refresh-viewer");
+  assert.equal(sessionUpdates.length, 1);
+  assert.ok(refresh.headers.getSetCookie().some((value) => /^better-auth\.session_token=.+;.*Max-Age=604800/i.test(value)));
+});
+
+test("auth pages preserve an allowed return path and discard external or ambiguous destinations", async () => {
+  const returnTo = encodeURIComponent("/screening/42/book");
+  for (const [page, otherPage] of [["sign-in", "sign-up"], ["sign-up", "sign-in"]]) {
+    const validHtml = markup(await (await request(`/${page}?next=${returnTo}`)).text());
+    assert.ok(validHtml.includes(`href="/${otherPage}?next=${returnTo}"`));
+    for (const next of ["%2F%2Fexample.test", "%2Fscreening%2F2147483648%2Fbook", `${returnTo}&next=${returnTo}`]) {
+      const invalidHtml = markup(await (await request(`/${page}?next=${next}`)).text());
+      assert.ok(invalidHtml.includes(`href="/${otherPage}"`));
+      assert.ok(!invalidHtml.includes(`href="/${otherPage}?next=`));
+    }
+  }
+});
+
 test("Better Auth logout rejects an untrusted request and a successful request clears and revokes the session", async () => {
   const cookie = sessionCookie("logout-viewer");
   const signOutRequest = (origin) => request("/api/auth/sign-out", {
@@ -339,6 +379,12 @@ test("catalog, movie details, and booking render a responsive, optimized local p
     });
     assert.equal(response.status, 200);
     assert.equal(response.headers.get("content-type"), "image/webp");
+    await response.arrayBuffer();
+    for (const path of ["/favicon.ico", `${demoPosterPath}?version=2`]) {
+      const rejected = await request(`/_next/image?url=${encodeURIComponent(path)}&w=256&q=75`);
+      assert.equal(rejected.status, 400);
+      await rejected.text();
+    }
   } finally {
     loadCatalog = async () => ({ rows: [] });
   }

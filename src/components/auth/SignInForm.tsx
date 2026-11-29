@@ -17,6 +17,7 @@ import { Button } from "../ui/button";
 import { SignInFormValues, signInSchema } from "@/lib/validations/auth.schema";
 import { yupResolver } from "@hookform/resolvers/yup";
 import { authClient } from "@/lib/auth-client";
+import { authPageHref } from "@/lib/auth-return";
 
 function SignInForm({ returnTo }: { returnTo: string }) {
   const [showPassword, setShowPassword] = useState(false);
@@ -231,7 +232,7 @@ function SignInForm({ returnTo }: { returnTo: string }) {
         <p className="mt-7 text-center text-sm text-slate-400">
           Don&apos;t have an account?{" "}
           <Link
-            href="/sign-up"
+            href={authPageHref("/sign-up", returnTo)}
             className="font-semibold text-[#FFC52F] transition-colors hover:text-[#FFD966]"
           >
             Sign up
