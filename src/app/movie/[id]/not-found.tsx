@@ -9,7 +9,7 @@ export default function MovieNotFound() {
       <StatePanel
         heading="h1"
         title="Movie not found"
-        description="This movie isn’t in the CineEntry catalog."
+        description="This movie isn’t in the Framio catalog."
         action={
           <Link href="/" className={buttonVariants({ className: "min-h-11 px-4" })}>
             <ArrowLeft aria-hidden="true" />

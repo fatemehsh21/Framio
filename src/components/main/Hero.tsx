@@ -9,7 +9,7 @@ function Hero() {
           Premium Cinema Experience
         </div>
         <h1 className="text-5xl font-bold bg-gradient-primary bg-clip-text text-transparent sm:text-7xl">
-          Cineentry
+          Framio
         </h1>
         <p className="font-medium text-xl md:text-2xl text-muted-foreground max-w-3xl mx-auto mb-8">
           Discover the latest blockbusters and book your perfect cinema

@@ -80,7 +80,7 @@ const SignUpForm = ({ returnTo }: { returnTo: string }) => {
         <div>
           <div className="font-semibold">Create Account</div>
           <div className="text-sm text-muted-foreground">
-            Fill in your details to create your CineEntry account
+            Fill in your details to create your Framio account
           </div>
         </div>
         <div>

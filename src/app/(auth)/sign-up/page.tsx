@@ -12,7 +12,7 @@ async function SignUpPage({ searchParams }: { searchParams: Promise<{ next?: str
           <div className="rounded-2xl bg-gradient-primary w-16 h-16 flex items-center justify-center mx-auto">
             <Film aria-hidden="true" className="w-8 h-8 text-primary-foreground" />
           </div>
-          <h1 className="font-bold text-3xl">Join Cineentry</h1>
+          <h1 className="font-bold text-3xl">Join Framio</h1>
           <p className="text-muted-foreground">
             Create your account to get started
           </p>

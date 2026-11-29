@@ -13,8 +13,8 @@ const geist = localFont({
 });
 
 export const metadata: Metadata = {
-  title: "Cineentry",
-  description: "Online movie ticket booking web app",
+  title: "Framio",
+  description: "Book movie tickets online with Framio.",
 };
 
 export default function RootLayout({

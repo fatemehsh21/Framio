@@ -18,7 +18,7 @@ const Header = async () => {
             <Film aria-hidden="true" className="w-5 h-5 text-primary-foreground" />
           </div>
           <span className="text-xl font-bold bg-gradient-primary bg-clip-text text-transparent">
-            Cineentry
+            Framio
           </span>
         </Link>
         <nav aria-label="Main navigation" className="flex items-center gap-1.5 sm:gap-3">

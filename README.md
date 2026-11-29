@@ -1,6 +1,6 @@
-# CineEntry
+# Framio
 
-CineEntry is a movie ticket booking project built with Next.js, TypeScript, PostgreSQL, and Better Auth.
+Framio is a movie ticket booking project built with Next.js, TypeScript, PostgreSQL, and Better Auth.
 
 ## Local setup
 
@@ -20,7 +20,7 @@ Keep `.env.local` private. Next.js loads it when the app runs.
 
 ## Cinema data on Neon dev
 
-1. In the Neon Console, select the CineEntry project, open **SQL Editor**, and explicitly select the existing **dev** branch and its database. Confirm those selections in the Console before running any SQL file.
+1. In the Neon Console, select the existing **CineEntry** project used by Framio, open **SQL Editor**, and explicitly select the existing **dev** branch and its database. Confirm those selections in the Console before running any SQL file.
 2. Confirm that the dev database already has the Better Auth tables `user`, `session`, `account`, and `verification` in `public`. The cinema schema references `public."user"(id)`. If the auth tables are missing, provision them for the installed Better Auth version on dev first. [Better Auth PostgreSQL setup](https://better-auth.com/docs/adapters/postgresql)
 3. On a fresh cinema database, run [database/schema.sql](database/schema.sql) once. On existing dev, keep the cinema tables and skip this step.
 4. If the assigned-seat upgrade has yet to be applied, follow the manual upgrade below. To populate the demo catalog, run [database/seed.sql](database/seed.sql) in the same dev database. It adds ten fictional demo movies and preserves any existing rows.

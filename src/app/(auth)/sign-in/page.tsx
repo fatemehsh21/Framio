@@ -16,7 +16,7 @@ async function SignInPage({ searchParams }: { searchParams: Promise<{ next?: str
           </div>
           <h1 className="font-bold text-3xl">Welcome Back</h1>
           <p className="text-muted-foreground">
-            Sign in to your Cineentry account
+            Sign in to your Framio account
           </p>
         </div>
         <SignInForm returnTo={returnTo} />

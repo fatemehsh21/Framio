@@ -184,6 +184,21 @@ function navigation(html) {
   return match[0];
 }
 
+test("the home and auth pages render Framio branding", async () => {
+  const home = markup(await (await request("/")).text());
+  assert.match(home, /<title>Framio<\/title>/);
+  assert.match(home, /<meta name="description" content="Book movie tickets online with Framio\."/);
+  assert.match(home, /<header\b[^>]*>[\s\S]*?<span\b[^>]*>Framio<\/span>[\s\S]*?<\/header>/);
+  assert.match(home, /<h1\b[^>]*>Framio<\/h1>/);
+
+  const signIn = markup(await (await request("/sign-in")).text());
+  assert.match(signIn, /Sign in to your Framio account/);
+
+  const signUp = markup(await (await request("/sign-up")).text());
+  assert.match(signUp, /Join Framio/);
+  assert.match(signUp, /create your Framio account/);
+});
+
 test("the root layout preloads and serves the bundled Geist font", async () => {
   const page = await request("/");
   assert.equal(page.status, 200);
@@ -403,7 +418,9 @@ test("a missing movie returns an HTTP 404 and never reads screenings", async () 
   const response = await moviePage("missing");
   assert.equal(response.status, 404);
   // Next 15 can deliver the segment's fallback in the embedded RSC payload.
-  assert.ok((await response.text()).includes("Movie not found"));
+  const html = await response.text();
+  assert.ok(html.includes("Movie not found"));
+  assert.ok(html.includes("Framio catalog"));
   assert.ok(!screeningReads.has("missing"));
 });
 
