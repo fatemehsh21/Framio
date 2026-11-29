@@ -12,6 +12,8 @@
 ========================================= */
 
 @theme inline {
+  --font-sans: var(--font-geist-sans);
+
   /* Colors */
   --color-border: hsl(var(--border));
   --color-input: hsl(var(--input));

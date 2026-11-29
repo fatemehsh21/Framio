@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { createHmac } from "node:crypto";
+import { readFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import { after, before, test } from "node:test";
 import { getAuthTables } from "better-auth/db";
@@ -172,6 +173,20 @@ function navigation(html) {
   assert.ok(match, "header navigation exists");
   return match[0];
 }
+
+test("the root layout preloads and serves the bundled Geist font", async () => {
+  const page = await request("/");
+  assert.equal(page.status, 200);
+  const fontPath = page.headers.get("link")?.match(/<([^>]+)>;\s*rel=preload;\s*as="font"/)?.[1];
+  assert.match(fontPath, /^\/_next\/static\/media\/[^/]+\.woff2$/);
+  await page.text();
+
+  const response = await request(fontPath);
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get("content-type"), "font/woff2");
+  const source = await readFile(new URL("../src/fonts/Geist-Variable.woff2", import.meta.url));
+  assert.deepEqual(Buffer.from(await response.arrayBuffer()), source);
+});
 
 test("audited routes expose one main landmark and a shared keyboard skip target", async () => {
   for (const [path, headers] of [

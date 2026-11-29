@@ -57,4 +57,4 @@ node --test tests/movie-details.test.mjs
 npm run start
 ```
 
-Configure the environment variables before building. The production build downloads Geist and Poppins from Google Fonts through `next/font/google`.
+Configure the environment variables before building. Development and production builds use the bundled Geist Sans Variable font from [Vercel’s Geist v1.9.2 release](https://github.com/vercel/geist-font/releases/tag/v1.9.2). Its [SIL Open Font License](src/fonts/OFL.txt) is included with the font.
