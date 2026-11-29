@@ -14,6 +14,8 @@ const unavailable = new Error("private database error sentinel");
 const authSecret = "cineentry-http-test-secret-for-local-fixtures-only";
 const ticketReads = [];
 const availabilityReads = [];
+const revokedTokens = new Set();
+const sessionReads = [];
 // Supply schema metadata for Better Auth's own runtime validation without a live database.
 const authColumns = Object.values(getAuthTables({})).flatMap(({ modelName, fields }) =>
   ["id", ...Object.keys(fields)].map((column) => ({
@@ -33,7 +35,7 @@ before(async () => {
   process.env.BETTER_AUTH_URL = "http://localhost:3000";
   process.env.NODE_ENV = "production";
 
-  pg.Pool.prototype.query = async (sql, [id, second, third]) => {
+  pg.Pool.prototype.query = async (sql, [id, second, third] = []) => {
     if (sql.includes("LEFT JOIN public.screenings")) {
       assert.ok(id.includes(demoMovieId));
       const upcoming = demoScreenings.filter(({ startsAt }) => startsAt > new Date(second) && startsAt < new Date(third));
@@ -69,6 +71,7 @@ before(async () => {
       };
     }
     if (sql.includes("FROM public.movies")) {
+      if (sql.includes("ORDER BY title, id")) return { rows: [] };
       if (id === "missing") return { rows: [] };
       if (id === "movie-error") throw unavailable;
       return {
@@ -97,10 +100,17 @@ before(async () => {
     async query(sql, [key] = []) {
       if (sql.includes("pg_catalog.current_schemas")) return { rows: [{ schemas: ["public"] }] };
       if (sql.includes("FROM pg_catalog.pg_attribute")) return { rows: authColumns };
+      if (sql.startsWith('delete from "session"')) {
+        revokedTokens.add(key);
+        return { command: "DELETE", rowCount: 1, rows: [] };
+      }
+      if (sql.includes('from "account"')) return { rows: [] };
       const now = new Date();
       if (sql.includes('from "session"')) {
+        sessionReads.push(key);
+        if (revokedTokens.has(key)) return { rows: [] };
         const userId = key.replace(/^fixture-/, "");
-        assert.ok(["alice", "bob", "empty-viewer"].includes(userId));
+        assert.ok(["alice", "bob", "empty-viewer", "logout-viewer"].includes(userId));
         return {
           rows: [{
             id: key, userId, token: key, createdAt: now, updatedAt: now,
@@ -109,7 +119,8 @@ before(async () => {
         };
       }
       assert.match(sql, /from "user"/);
-      return { rows: [{ id: key, name: key, email: `${key}@example.test`, emailVerified: true, createdAt: now, updatedAt: now }] };
+      const name = key === "alice" ? "Alice Example" : key;
+      return { rows: [{ id: key, name, email: `${key}@example.test`, emailVerified: true, createdAt: now, updatedAt: now }] };
     },
     release() {},
   });
@@ -146,6 +157,56 @@ function request(path, options) {
 function markup(html) {
   return html.replace(/<script\b[^>]*>[\s\S]*?<\/script>|<!--[\s\S]*?-->/g, "");
 }
+
+function navigation(html) {
+  const match = markup(html).match(/<nav\b[^>]*aria-label="Main navigation"[^>]*>[\s\S]*?<\/nav>/);
+  assert.ok(match, "header navigation exists");
+  return match[0];
+}
+
+test("header renders the guest control or the avatar from the verified session", async () => {
+  const guest = navigation(await (await moviePage("details")).text());
+  assert.match(guest, /href="\/sign-in"[^>]*>[\s\S]*?Sign In/);
+  assert.doesNotMatch(guest, /Open user menu|My Tickets/);
+
+  const response = await moviePage("details", { cookie: sessionCookie("alice") });
+  const html = await response.text();
+  const account = navigation(html);
+  assert.match(account, /aria-label="Open user menu"/);
+  assert.match(account, /aria-haspopup="menu"/);
+  assert.match(account, /aria-expanded="false"/);
+  assert.match(account, />AE<\/span>/);
+  assert.doesNotMatch(account, /Sign In|My Tickets|\/my-tickets/);
+  assert.ok(html.includes("Alice Example"));
+  assert.ok(html.includes("alice@example.test"));
+  assert.ok(!html.includes("fixture-alice"));
+
+  const signUp = await request("/sign-up", { headers: { cookie: sessionCookie("alice") } });
+  assert.match(navigation(await signUp.text()), /Open user menu/);
+});
+
+test("Better Auth logout rejects an untrusted request and a successful request clears and revokes the session", async () => {
+  const cookie = sessionCookie("logout-viewer");
+  const signOutRequest = (origin) => request("/api/auth/sign-out", {
+    method: "POST", body: "{}",
+    headers: { cookie, origin, "content-type": "application/json" },
+  });
+  const failed = await signOutRequest("http://untrusted.example");
+  assert.equal(failed.status, 403);
+  assert.equal(failed.headers.getSetCookie().length, 0);
+  const stillSignedIn = navigation(await (await moviePage("details", { cookie })).text());
+  assert.match(stillSignedIn, /Open user menu/);
+
+  const success = await signOutRequest("http://localhost:3000");
+  assert.equal(success.status, 200);
+  assert.equal((await success.json()).success, true);
+  assert.ok(success.headers.getSetCookie().some((value) => /^better-auth\.session_token=;.*Max-Age=0/i.test(value)));
+  assert.ok(revokedTokens.has("fixture-logout-viewer"));
+  const home = await request("/");
+  assert.match(navigation(await home.text()), /Sign In/);
+  const protectedPage = await request("/my-tickets", { redirect: "manual", headers: { cookie } });
+  assert.equal(protectedPage.status, 307);
+});
 
 test("movie details show stored metadata, poster fallback, and ordered US English UTC times", async () => {
   const response = await moviePage("details", { "Accept-Language": "en;q=0.3, fr-FR;q=0.9" });
@@ -254,9 +315,11 @@ test("My Tickets redirects a guest or invalid session without querying tickets",
 });
 
 test("My Tickets uses the Better Auth viewer and ignores another requested user", async () => {
+  const readsBefore = sessionReads.length;
   const alice = await request("/my-tickets?userId=bob", { headers: { cookie: sessionCookie("alice") } });
   assert.equal(alice.status, 200);
   const aliceHtml = markup(await alice.text());
+  assert.deepEqual(sessionReads.slice(readsBefore), ["fixture-alice"]);
   assert.match(aliceHtml, /Alice Screening/);
   assert.match(aliceHtml, /Booking #71/);
   assert.match(aliceHtml, /A1, A2/);

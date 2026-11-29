@@ -1,8 +1,13 @@
-import { Film, Ticket, User } from "lucide-react";
+import { Film, User } from "lucide-react";
 import Link from "next/link";
+import { connection } from "next/server";
+import { getViewer } from "@/lib/viewer";
+import UserMenu from "./auth/UserMenu";
 import { buttonVariants } from "./ui/button";
 
-const Header = () => {
+const Header = async () => {
+  await connection();
+  const viewer = await getViewer().catch(() => null);
   return (
     <div className="w-full sticky top-0 py-4 border-b border-border z-50 bg-card/80 backdrop-blur-lg">
       <div className="container flex items-center justify-between !px-3 sm:!px-8">
@@ -15,14 +20,14 @@ const Header = () => {
           </span>
         </Link>
         <nav aria-label="Main navigation" className="flex items-center gap-1.5 sm:gap-3">
-          <Link href="/my-tickets" prefetch={false} className={buttonVariants({ variant: "ghost", size: "lg" })}>
-            <Ticket aria-hidden="true" className="hidden sm:block" />
-            My Tickets
-          </Link>
-          <Link href="/sign-in" className={buttonVariants({ variant: "outline", size: "lg" })}>
-            <User aria-hidden="true" className="hidden sm:block" />
-            Sign In
-          </Link>
+          {viewer ? (
+            <UserMenu name={viewer.name} email={viewer.email} />
+          ) : viewer === undefined ? (
+            <Link href="/sign-in" className={buttonVariants({ variant: "outline", size: "lg" })}>
+              <User aria-hidden="true" className="hidden sm:block" />
+              Sign In
+            </Link>
+          ) : null}
         </nav>
       </div>
     </div>
